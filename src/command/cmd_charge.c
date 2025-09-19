@@ -13,7 +13,7 @@ LOG_MODULE_REGISTER(cmd_charge, LOG_LEVEL_INF);
 // --- Externs for response content ---
 extern const uint8_t content_r_CNA_power[CONTENT_R_LEN];
 extern const uint8_t content_r_charge_off[CONTENT_R_LEN];
-extern const uint8_t content_r_cna_mode[CONTENT_R_LEN];
+//extern const uint8_t content_r_CNA_power[CONTENT_R_LEN];
 extern const uint8_t content_r_cna_main_on[CONTENT_R_LEN];
 
 // --- State for the 3-strikes logic ---
@@ -50,7 +50,7 @@ uint8_t *handle_charge_on(int value, uint8_t *rsp_len)
 
         default:
             LOG_ERR("Unknown device mode: %d", current_mode);
-            response_content = (uint8_t *)content_r_cna_mode;
+            response_content = (uint8_t *)content_r_CNA_power;
             break;
     }
 
@@ -67,7 +67,7 @@ uint8_t *handle_charge_off(int value, uint8_t *rsp_len)
     switch (current_mode) {
         case MODE_SERVICE:
             LOG_WRN("Command 'CHARGEOFF' denied: device is in SERVICE mode.");
-            response_content = (uint8_t *)content_r_cna_mode;
+            response_content = (uint8_t *)content_r_CNA_power;
             break;
 
         case MODE_MANUAL:
@@ -102,7 +102,7 @@ uint8_t *handle_charge_off(int value, uint8_t *rsp_len)
 
         default:
             LOG_ERR("Unknown device mode: %d", current_mode);
-            response_content = (uint8_t *)content_r_cna_mode;
+            response_content = (uint8_t *)content_r_CNA_power;
             break;
     }
 

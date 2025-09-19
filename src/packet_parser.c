@@ -41,7 +41,7 @@ extern terminal_info_t terminal_info;
 /**
  * @brief Handles incoming status packets (type 0x01).
  */
-static void handle_status_packet(const uint8_t *data, uint16_t data_len, uint8_t *response_buffer, size_t buffer_size, uint8_t *response_len_out)
+static void handle_status_packet(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len)
 {
     if (data_len < STATUS_PACKET_LEN) {
         LOG_WRN("Status packet too short: %d", data_len);
@@ -60,14 +60,14 @@ static void handle_status_packet(const uint8_t *data, uint16_t data_len, uint8_t
     uint8_t cmd_response_len = 0;
     uint8_t *cmd_response_content = process_cmd(command_str, &cmd_response_len);
 
-    // Build the final response packet into the provided buffer
-    *response_len_out = build_response_packet(response_buffer, buffer_size, PACKET_TYPE_STATUS, cmd_response_content, cmd_response_len);
+    // Build the final response packet using malloc
+    *response_packet = get_response_packet(PACKET_TYPE_STATUS, cmd_response_content, cmd_response_len, response_packet_len);
 }
 
 /**
  * @brief Handles incoming command packets (type 0x03).
  */
-static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_t *response_buffer, size_t buffer_size, uint8_t *response_len_out)
+static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len)
 {
     if (!is_imei_set(peripheral_info.imei)) {
         LOG_WRN("IMEI not set, ignoring command packet");
@@ -88,17 +88,18 @@ static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_
     uint8_t cmd_response_len = 0;
     uint8_t *cmd_response_content = process_cmd(command_str, &cmd_response_len);
 
-    *response_len_out = build_response_packet(response_buffer, buffer_size, PACKET_TYPE_COMMAND, cmd_response_content, cmd_response_len);
+    *response_packet = get_response_packet(PACKET_TYPE_COMMAND, cmd_response_content, cmd_response_len, response_packet_len);
 }
 
 
 // --- Public API Function ---
 
-void packet_parser(const uint8_t *data, uint16_t data_len, uint8_t *response_buffer, size_t buffer_size, uint8_t *response_len_out, int8_t rssi_val)
+void packet_parser(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len, int8_t rssi_val)
 {
-    *response_len_out = 0; // Default to no response
+    *response_packet_len = 0; // Default to no response
+    *response_packet = NULL;  // Default to no response packet
 
-    if (data == NULL || response_buffer == NULL || response_len_out == NULL) {
+    if (data == NULL || response_packet == NULL || response_packet_len == NULL) {
         LOG_ERR("Invalid null pointer argument");
         return;
     }
@@ -127,11 +128,11 @@ void packet_parser(const uint8_t *data, uint16_t data_len, uint8_t *response_buf
 
     switch (packet_type) {
         case PACKET_TYPE_STATUS:
-            handle_status_packet(data, data_len, response_buffer, buffer_size, response_len_out);
+            handle_status_packet(data, data_len, response_packet, response_packet_len);
             break;
 
         case PACKET_TYPE_COMMAND:
-            handle_command_packet(data, data_len, response_buffer, buffer_size, response_len_out);
+            handle_command_packet(data, data_len, response_packet, response_packet_len);
             break;
 
         default:
