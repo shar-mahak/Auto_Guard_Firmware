@@ -103,6 +103,9 @@ int gatt_svc_notify_command(const uint8_t *data, uint16_t len)
     return bt_gatt_notify(NULL, &command_svc.attrs[1], data, len);
 }
 
+/**
+ * @brief Callback function for Command service 
+ */
 static ssize_t cmd_data_write_cb(struct bt_conn *conn,
                                  const struct bt_gatt_attr *attr,
                                  const void *buf, uint16_t len,
@@ -117,8 +120,11 @@ static ssize_t cmd_data_write_cb(struct bt_conn *conn,
     // Cast buf to const uint8_t* to match packet_parser signature
     const uint8_t *cmd_data = (const uint8_t *)buf;
 
+    // get rssi
+    int8_t rssi = 0; //bt_le_read_rssi(conn);
+
     // Call packet_parser on this single chunk as the full packet
-    packet_parser(cmd_data, len, &response_packet, &response_len, 0);
+    packet_parser(cmd_data, len, &response_packet, &response_len, rssi);
 
     if (response_packet && response_len > 0) {
         LOG_HEXDUMP_INF(response_packet, response_len, "Sending response packet");

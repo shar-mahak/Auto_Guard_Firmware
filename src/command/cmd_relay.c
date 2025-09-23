@@ -50,17 +50,23 @@ bool relay_trigger_with_speed_check(void)
         LOG_WRN("Relay trigger denied. Speed is %d km/h (>= %d).", peripheral_info.speed, SPEED_THRESHOLD);
         return false;
     }
+    LOG_INF("Speed is %d km/h (< %d). Triggering relay ON.", peripheral_info.speed, SPEED_THRESHOLD);
 
+    relay_turn_on();
+
+    return true;
+}
+
+void relay_turn_on(void)
+{
     if (!device_is_ready(relay.port)) {
-        LOG_ERR("Relay device not ready for speed-checked trigger.");
-        return false;
+        LOG_ERR("Relay device not ready.");
+        return ;
     }
 
-    LOG_INF("Speed is %d km/h (< %d). Triggering relay ON.", peripheral_info.speed, SPEED_THRESHOLD);
     gpio_pin_set_dt(&relay, 1);
     terminal_info.relay_status = RELAY_STATUS_ON;
     LOG_INF("Relay turned ON by speed-checked trigger.");
-    return true;
 }
 
 void relay_turn_off(void)

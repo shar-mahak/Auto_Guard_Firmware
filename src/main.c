@@ -7,8 +7,8 @@
 #include <zephyr/settings/settings.h>
 #include <dk_buttons_and_leds.h>
 #include <zephyr/bluetooth/gatt.h>
-#include "command/cmd_siron.h"
 
+#include "command/cmd_siron.h"
 #include "gatt_svc.h"
 #include "storage.h"
 #include "terminal_info.h"

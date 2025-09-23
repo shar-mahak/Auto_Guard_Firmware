@@ -191,11 +191,40 @@ extern uint16_t generate_packet_CRC_16(const uint8_t *data, uint16_t offset, uin
 extern uint16_t swap_uint16_endian(uint16_t val);
 
 // Build response packet
-uint8_t *get_response_packet(uint8_t packet_type, const uint8_t *info_content, uint8_t info_content_len, uint8_t *response_len)
+/**
+ * @brief Constructs a response packet buffer with specified content and metadata.
+ *
+ * This function allocates and builds a response packet according to a predefined
+ * format. The packet includes header bytes, packet type, content length,
+ * the actual info content, CRC checksum, and termination bytes.
+ *
+ * The caller is responsible for freeing the allocated buffer.
+ *
+ * @param[in] packet_type           The packet type identifier byte. STATUS_PACKET(0x01) or COMMAND_PACKET(0x03)
+ * @param[in] cmd_rsp_content       Pointer to the command response bytes to include in the packet
+ * @param[in] cmd_rsp_content_len   Length of the cmd_rsp_content data in bytes.
+ * @param[out] response_len         Pointer to a uint8_t variable where the function
+ *                                  will store the length of the response buffer.
+ *
+ * @return Pointer to a dynamically allocated buffer containing the complete
+ *         response packet. Returns NULL if memory allocation fails or if
+ *         response_len is NULL.
+ *
+ * @note The response format is as follows:
+ *       - 2 bytes: header (0x78 0x78)
+ *       - 1 byte: packet type
+ *       - 1 byte: length of info content
+ *       - n bytes: info content (n = info_content_len)
+ *       - 2 bytes: CRC16 checksum (big-endian) // CRC is calculated of how much data ?
+ *       - 2 bytes: packet terminator (0x0D 0x0A)
+ *
+ * @note Logs an error if memory allocation fails.
+ */
+uint8_t *get_response_packet(uint8_t packet_type, const uint8_t *cmd_rsp_content, uint8_t cmd_rsp_content_len, uint8_t *response_len)
 {
     if (response_len == NULL) return NULL;
 
-    *response_len = 2 + 1 + 1 + info_content_len + 2 + 2;
+    *response_len = 2 + 1 + 1 + cmd_rsp_content_len + 2 + 2;
 
     uint8_t *response = malloc(*response_len);
     if (!response)
@@ -210,27 +239,30 @@ uint8_t *get_response_packet(uint8_t packet_type, const uint8_t *info_content, u
     response[1] = 0x78;
 
     response[2] = packet_type;
-    response[3] = info_content_len;
+    response[3] = cmd_rsp_content_len;
 
-    if (info_content && info_content_len > 0)
+    if (cmd_rsp_content && cmd_rsp_content_len > 0)
     {
-        memcpy(&response[4], info_content, info_content_len);
+        memcpy(&response[4], cmd_rsp_content, cmd_rsp_content_len);
     }
 
-    uint16_t crc = generate_packet_CRC_16(response, 2, info_content_len + 2);
+    uint16_t crc = generate_packet_CRC_16(response, 2, cmd_rsp_content_len + 2);
     crc = swap_uint16_endian(crc);
 
-    response[4 + info_content_len] = (crc >> 8) & 0xFF;
-    response[5 + info_content_len] = crc & 0xFF;
+    response[4 + cmd_rsp_content_len] = (crc >> 8) & 0xFF;
+    response[5 + cmd_rsp_content_len] = crc & 0xFF;
 
-    response[6 + info_content_len] = 0x0D;
-    response[7 + info_content_len] = 0x0A;
+    response[6 + cmd_rsp_content_len] = 0x0D;
+    response[7 + cmd_rsp_content_len] = 0x0A;
 
     LOG_HEXDUMP_INF(response, *response_len, "Response Packet");
 
     return response;
 }
 
+/**
+ * @brief 
+ */
 uint8_t build_response_packet(uint8_t *buffer, size_t buffer_size, uint8_t packet_type, const uint8_t *content, uint8_t content_len)
 {
     // Total packet length: Header(2) + Type(1) + Len(1) + Content(content_len) + Stop(2)

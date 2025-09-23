@@ -34,3 +34,7 @@
         enable = &enable_gpio;
     };
 };
+
+&rtc0 {
+	status = "okay";
+};
