@@ -21,6 +21,9 @@ uint8_t build_response_packet(uint8_t *buffer, size_t buffer_size, uint8_t packe
 
 uint8_t *validate_and_process_command(const char *cmd, uint8_t *response_len);
 
+uint8_t *get_response_packet(uint8_t packet_type, const uint8_t *info_content, uint8_t info_content_len, uint8_t *response_len);
+
+
 #ifdef __cplusplus
 }
 #endif
