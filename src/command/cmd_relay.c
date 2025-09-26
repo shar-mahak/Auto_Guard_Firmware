@@ -3,6 +3,7 @@
 #include "terminal_info.h"
 #include "peripheral_info.h" // For speed
 #include "content_data.h"
+#include "storage.h" // For saving relay state
 #include <zephyr/logging/log.h>
 #include <zephyr/drivers/gpio.h>
 #include <stdbool.h> // For bool type
@@ -23,6 +24,17 @@ static const struct gpio_dt_spec relay = GPIO_DT_SPEC_GET(DT_ALIAS(relay), gpios
 extern terminal_info_t terminal_info;
 extern peripheral_info_t peripheral_info; // For speed
 
+// Helper function to save relay state to storage
+static void save_relay_state(void)
+{
+    int err = storage_save_terminal_info(&terminal_info);
+    if (err) {
+        LOG_ERR("Failed to save relay state to storage: %d", err);
+    } else {
+        LOG_DBG("Relay state saved to storage");
+    }
+}
+
 // Assumed response arrays from content_data.h. Adjust names if necessary.
 extern const uint8_t content_r_ign_off[CONTENT_R_LEN];
 extern const uint8_t content_r_cna_relay_on[CONTENT_R_LEN];
@@ -38,8 +50,19 @@ int cmd_relay_init(void)
     int err = gpio_pin_configure_dt(&relay, GPIO_OUTPUT_INACTIVE);
     if (err) {
         LOG_ERR("Failed to configure relay GPIO: %d", err);
+        return err;
     }
-    return err;
+    
+    // Restore relay state from storage
+    if (terminal_info.relay_status == RELAY_STATUS_ON) {
+        LOG_INF("Restoring relay GPIO to ON state from storage");
+        gpio_pin_set_dt(&relay, 1);
+    } else {
+        LOG_INF("Relay GPIO set to OFF state");
+        gpio_pin_set_dt(&relay, 0);
+    }
+    
+    return 0;
 }
 
 bool relay_trigger_with_speed_check(void)
@@ -59,6 +82,7 @@ bool relay_trigger_with_speed_check(void)
     LOG_INF("Speed is %d km/h (< %d). Triggering relay ON.", peripheral_info.speed, SPEED_THRESHOLD);
     gpio_pin_set_dt(&relay, 1);
     terminal_info.relay_status = RELAY_STATUS_ON;
+    save_relay_state(); // Save state to storage
     LOG_INF("Relay turned ON by speed-checked trigger.");
     return true;
 }
@@ -71,6 +95,7 @@ void relay_turn_off(void)
     }
     gpio_pin_set_dt(&relay, 0);
     terminal_info.relay_status = RELAY_STATUS_OFF;
+    save_relay_state(); // Save state to storage
     LOG_INF("Relay turned OFF.");
 }
 

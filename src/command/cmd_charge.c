@@ -30,7 +30,7 @@ uint8_t *handle_charge_on(int value, uint8_t *rsp_len)
 
     switch (current_mode) {
         case MODE_SERVICE:
-            LOG_WRN("Command 'CHARGEON' denied: device is in SERVICE mode.");
+            //LOG_WRN("Command 'CHARGEON' denied: device is in SERVICE mode.");
             response_content = (uint8_t *)content_r_cna_main_on;
             break;
 

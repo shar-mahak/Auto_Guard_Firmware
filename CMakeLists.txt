@@ -34,6 +34,7 @@ target_sources(app PRIVATE
   src/command/cmd_siron.c
   src/command/cmd_maintenance.c
   src/command/cmd_protect.c
+  src/command/cmd_imei.c
 )
 
 # NORDIC SDK APP END

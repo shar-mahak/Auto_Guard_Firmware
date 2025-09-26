@@ -22,4 +22,6 @@ extern const uint8_t content_r_cna_charge_off[CONTENT_R_LEN];
 extern const uint8_t content_r_cna_relay_on[CONTENT_R_LEN];
 extern const uint8_t content_r_relay_on_so[CONTENT_R_LEN];
 extern const uint8_t content_r_CNA_power[CONTENT_R_LEN];
+extern const uint8_t content_r_imei_ok[CONTENT_R_LEN];
+extern const uint8_t content_r_imei_error[CONTENT_R_LEN];
 extern const uint8_t content_r_INFOLOG[4];
