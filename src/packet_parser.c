@@ -6,7 +6,7 @@
 #include "command/cmd_handler.h"
 
 #include <zephyr/logging/log.h>
-#include <string.h>
+#include <string.h>                 // for memcpy, strncmp
 
 // --- Protocol Constants ---
 #define HEADER_BYTE         0x78
@@ -86,7 +86,14 @@ static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_
     LOG_INF("Received command: %s", command_str);
 
     uint8_t cmd_response_len = 0;
-    uint8_t *cmd_response_content = process_cmd(command_str, &cmd_response_len);
+    uint8_t *cmd_response_content;
+    
+    // Special handling for SETIMEI command - pass IMEI data from packet
+    if (strncmp(command_str, "SETIMEI", 7) == 0) {
+        cmd_response_content = process_cmd_with_imei(command_str, &data[OFFSET_IMEI], &cmd_response_len);
+    } else {
+        cmd_response_content = process_cmd(command_str, &cmd_response_len);
+    }
 
     *response_packet = get_response_packet(PACKET_TYPE_COMMAND, cmd_response_content, cmd_response_len, response_packet_len);
 }

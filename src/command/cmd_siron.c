@@ -1,9 +1,11 @@
+#include <zephyr/logging/log.h>
+#include <zephyr/drivers/gpio.h>
+
 #include "command/cmd_siron.h"
 #include "mode_manager.h"
 #include "terminal_info.h"
 #include "content_data.h"
-#include <zephyr/logging/log.h>
-#include <zephyr/drivers/gpio.h>
+
 
 #define SIRON_STATUS_OFF 0
 #define SIRON_STATUS_ON  1
@@ -74,16 +76,12 @@ uint8_t *handle_siren_on(int value, uint8_t *rsp_len)
     switch (current_mode) {
         case MODE_SERVICE:
             LOG_WRN("Command 'SRNON' denied: device is in SERVICE mode.");
-            response_content = (uint8_t *)content_r_cna_main_on;
+            response_content = (uint8_t *)content_r_cna_main_on; // Change to CNA:SRNON
             break;
 
         case MODE_MANUAL:
-            LOG_INF("Mode is MANUAL, executing SRNON.");
-            siren_turn_on();
-            break;
-
         case MODE_AUTOMATIC:
-            LOG_INF("Mode is AUTOMATIC, executing SRNON.");
+            LOG_INF("Mode is %s, executing SRNON.", current_mode==MODE_MANUAL ? "MANUAL" : "AUTOMATIC");
             siren_turn_on();
             break;
 
@@ -107,16 +105,12 @@ uint8_t *handle_siren_off(int value, uint8_t *rsp_len)
     switch (current_mode) {
         case MODE_SERVICE:
             LOG_WRN("Command 'SRNOFF' denied: device is in SERVICE mode.");
-            response_content = (uint8_t *)content_r_cna_main_on;
+            response_content = (uint8_t *)content_r_cna_main_on; // Change to CNA:SRNOFF
             break;
 
         case MODE_MANUAL:
-            LOG_INF("Mode is MANUAL, executing SRNOFF.");
-            siren_turn_off();
-            break;
-
         case MODE_AUTOMATIC:
-            LOG_INF("Mode is AUTOMATIC, executing SRNOFF.");
+            LOG_INF("Mode is %s, executing SRNOFF.", current_mode==MODE_MANUAL ? "MANUAL" : "AUTOMATIC");
             siren_turn_off();
             break;
 

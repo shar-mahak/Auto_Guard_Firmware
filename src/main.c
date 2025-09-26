@@ -7,7 +7,11 @@
 #include <zephyr/settings/settings.h>
 #include <dk_buttons_and_leds.h>
 #include <zephyr/bluetooth/gatt.h>
+#include <string.h> // For memset
 
+#include "command/cmd_siron.h"
+#include "command/cmd_imei.h"
+#include "command/cmd_relay.h"
 #include "command/cmd_siron.h"
 #include "gatt_svc.h"
 #include "storage.h"
@@ -124,24 +128,49 @@ int main(void)
     if (err == -ENOENT) {
         // Settings not found (first boot), so initialize with defaults.
         LOG_WRN("Settings not found. Initializing with default values.");
-        terminal_info.mode = MODE_AUTOMATIC;
-        terminal_info.relay_status = 0; // Assuming 0 is OFF
-        terminal_info.siron_status = 0; // Assuming 0 is OFF
-        // ... set other default values for your struct here ...
+        
+        // Initialize all fields with default values
+        memset(&terminal_info, 0, sizeof(terminal_info_t));
+        terminal_info.mode = (uint8_t)MODE_AUTOMATIC;
+        terminal_info.relay_status = 0; // OFF
+        terminal_info.siron_status = 0; // OFF
+        terminal_info.internal_batt_voltage = 100; // Assume full battery on first boot
+        terminal_info.power_in_voltag = 0; // Not connected
+        terminal_info.ignition_status = 0; // OFF
+        terminal_info.rssi_val = 0; // No signal
+        
+        // Set default MAC ID (you may want to use device's actual MAC)
+        // terminal_info.macid[0-5] = {0}; // Already zeroed by memset
+        
+        // Set default IMEI (you may want to use device's actual IMEI)
+        // terminal_info.whitelisted_imei[0-7] = {0}; // Already zeroed by memset
 
         // Save the new default settings for the next boot.
         err = storage_save_terminal_info(&terminal_info);
         if (err) {
              LOG_ERR("Failed to save default settings: %d", err);
+        } else {
+             LOG_INF("Default settings saved successfully");
         }
     } else if (err) {
         LOG_ERR("Failed to load terminal info: %d", err);
+    } else {
+        LOG_INF("Terminal info loaded successfully from storage");
     }
 
     // Now that settings are loaded, initialize the mode manager
     err = mode_manager_init();
     if (err) {
         LOG_ERR("Mode manager initialization failed: %d", err);
+    }
+    
+    // Restore relay state from storage
+    if (terminal_info.relay_status == 1) {
+        LOG_INF("Restoring relay state to ON from storage");
+        // Note: The actual GPIO control will be handled by the relay module
+        // This just ensures the state is consistent
+    } else {
+        LOG_INF("Relay state is OFF (from storage)");
     }
 
     err = dk_leds_init();
@@ -177,6 +206,18 @@ int main(void)
     LOG_INF("Advertising as '%s'", DEVICE_NAME);
 
     cmd_siron_init(); // Initialize siren GPIO
+    
+    // Initialize relay GPIO and restore state
+    err = cmd_relay_init();
+    if (err) {
+        LOG_ERR("Relay initialization failed: %d", err);
+    }
+    
+    // Initialize IMEI command handler
+    err = cmd_imei_init();
+    if (err) {
+        LOG_ERR("IMEI command handler initialization failed: %d", err);
+    }
 
     // Main loop: Blink LED, avoid busy looping
     while (1) {

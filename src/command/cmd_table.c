@@ -7,6 +7,7 @@
 #include "command/cmd_siron.h"
 #include "command/cmd_maintenance.h"
 #include "command/cmd_protect.h"
+#include "command/cmd_imei.h"
 // Add other handler headers as needed
 
 static const command_entry_t command_table[] = {
@@ -20,6 +21,7 @@ static const command_entry_t command_table[] = {
     { "MAINTENANCEOFF",handle_maintenance_disable },
     { "PROTECTON",     handle_protect_enable },
     { "PROTECTOFF",    handle_protect_disable },
+    { "GETIMEI",       handle_get_imei },
     { "INFOLOG",       NULL },           // TODO: Add actual handler for INFOLOG
     { NULL,            NULL }            // Sentinel to mark end
 };

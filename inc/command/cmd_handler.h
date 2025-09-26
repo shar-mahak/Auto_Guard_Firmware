@@ -72,6 +72,10 @@ static void extract_command_value(const char *input, char *cmd_out, size_t cmd_m
  */
 uint8_t *process_cmd(const char *cmd_raw, uint8_t *rsp_len);
 
+/**
+ * @brief 
+ */
+uint8_t *process_cmd_with_imei(const char *cmd_str, const uint8_t *imei_data, uint8_t *rsp_len);
 
 #ifdef __cplusplus
 }

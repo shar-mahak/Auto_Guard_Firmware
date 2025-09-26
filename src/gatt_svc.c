@@ -1,13 +1,16 @@
-#include "gatt_svc.h"
-#include "packet_parser.h"  // Include your packet parser
-
 #include <zephyr/logging/log.h>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/gatt.h>
-#include <string.h>
-#include <stdlib.h>
+// #include <string.h>
+#include <stdlib.h>      // For free
+
+#include "gatt_svc.h"
+#include "packet_parser.h"  // Include your packet parser
+#include "terminal_info.h"  // For print_temrinal_info
 
 LOG_MODULE_REGISTER(gatt_svc, LOG_LEVEL_DBG);
+
+extern terminal_info_t terminal_info;
 
 /* Static values for Device Info Service */
 static const char manufacturer_name[] = "Wheelseye";
@@ -140,6 +143,9 @@ static ssize_t cmd_data_write_cb(struct bt_conn *conn,
     } else {
         LOG_WRN("No valid response packet generated");
     }
+
+    // printing required terminal infor for testing only
+    LOG_INF("MODE:%d REALY:%d SIRON:%d", terminal_info.mode, terminal_info.relay_status, terminal_info.siron_status);
 
     return len;
 }

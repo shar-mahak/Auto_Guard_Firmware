@@ -1,12 +1,15 @@
+#include <zephyr/logging/log.h>
+#include <zephyr/drivers/gpio.h>
+#include <stdbool.h> // For bool type
+#include <string.h>
+
 #include "command/cmd_relay.h"
 #include "mode_manager.h"
 #include "terminal_info.h"
 #include "peripheral_info.h" // For speed
 #include "content_data.h"
-#include <zephyr/logging/log.h>
-#include <zephyr/drivers/gpio.h>
-#include <stdbool.h> // For bool type
-#include <string.h>
+#include "storage.h" // For saving relay state
+
 
 #define RELAY_STATUS_OFF 0
 #define RELAY_STATUS_ON  1
@@ -23,10 +26,22 @@ static const struct gpio_dt_spec relay = GPIO_DT_SPEC_GET(DT_ALIAS(relay), gpios
 extern terminal_info_t terminal_info;
 extern peripheral_info_t peripheral_info; // For speed
 
+// Helper function to save relay state to storage
+static void save_relay_state(void)
+{
+    int err = storage_save_terminal_info(&terminal_info);
+    if (err) {
+        LOG_ERR("Failed to save relay state to storage: %d", err);
+    } else {
+        LOG_DBG("Relay state saved to storage");
+    }
+}
+
 // Assumed response arrays from content_data.h. Adjust names if necessary.
 extern const uint8_t content_r_ign_off[CONTENT_R_LEN];
 extern const uint8_t content_r_cna_relay_on[CONTENT_R_LEN];
 extern const uint8_t content_r_ign_on[CONTENT_R_LEN];
+extern const uint8_t content_r_cna_main_on[CONTENT_R_LEN];
 
 // Public init function to be called once at startup from main.c
 int cmd_relay_init(void)
@@ -38,8 +53,19 @@ int cmd_relay_init(void)
     int err = gpio_pin_configure_dt(&relay, GPIO_OUTPUT_INACTIVE);
     if (err) {
         LOG_ERR("Failed to configure relay GPIO: %d", err);
+        return err;
     }
-    return err;
+    
+    // Restore relay state from storage
+    if (terminal_info.relay_status == RELAY_STATUS_ON) {
+        LOG_INF("Restoring relay GPIO to ON state from storage");
+        gpio_pin_set_dt(&relay, 1);
+    } else {
+        LOG_INF("Relay GPIO set to OFF state");
+        gpio_pin_set_dt(&relay, 0);
+    }
+    
+    return 0;
 }
 
 bool relay_trigger_with_speed_check(void)
@@ -49,6 +75,8 @@ bool relay_trigger_with_speed_check(void)
     if (peripheral_info.speed >= SPEED_THRESHOLD) {
         LOG_WRN("Relay trigger denied. Speed is %d km/h (>= %d).", peripheral_info.speed, SPEED_THRESHOLD);
         return false;
+
+        // Later Feature: Implemet feature to turn realy on whenever the speed comes under SPEED_THRESHOLD
     }
     LOG_INF("Speed is %d km/h (< %d). Triggering relay ON.", peripheral_info.speed, SPEED_THRESHOLD);
 
@@ -66,6 +94,7 @@ void relay_turn_on(void)
 
     gpio_pin_set_dt(&relay, 1);
     terminal_info.relay_status = RELAY_STATUS_ON;
+    save_relay_state(); // Save state to storage
     LOG_INF("Relay turned ON by speed-checked trigger.");
 }
 
@@ -77,6 +106,7 @@ void relay_turn_off(void)
     }
     gpio_pin_set_dt(&relay, 0);
     terminal_info.relay_status = RELAY_STATUS_OFF;
+    save_relay_state(); // Save state to storage
     LOG_INF("Relay turned OFF.");
 }
 
@@ -84,14 +114,14 @@ uint8_t *handle_relay_on(int value, uint8_t *rsp_len)
 {
     LOG_INF("Handling RELAYON command");
     device_mode_t current_mode = mode_manager_get_mode();
-    uint8_t *response_content = (uint8_t *)content_r_ign_off; // Default to OK
+    uint8_t *response_content = (uint8_t *)content_r_ign_off; // Default to REALY ON
 
     *rsp_len = CONTENT_R_LEN;
 
     switch (current_mode) {
         case MODE_SERVICE:
             LOG_WRN("Command 'RELAYON' denied: device is in SERVICE mode.");
-            response_content = (uint8_t *)content_r_cna_relay_on;
+            response_content = (uint8_t *)content_r_cna_main_on;
             break;
 
         case MODE_MANUAL:
@@ -100,8 +130,11 @@ uint8_t *handle_relay_on(int value, uint8_t *rsp_len)
             
             if (!relay_trigger_with_speed_check()) {
                 // The operation was blocked by the speed check or another error.
-                response_content = (uint8_t *)content_r_cna_relay_on;
+                response_content = (uint8_t *)content_r_cna_relay_on; // Send CNA:RELAYON
+                return response_content;
             }
+            // if the relay was turned ON
+            response_content = (uint8_t *)content_r_ign_off; // Since realy is on so we can send IGN OFF OK
             break;
 
         default:
@@ -124,16 +157,12 @@ uint8_t *handle_relay_off(int value, uint8_t *rsp_len)
     switch (current_mode) {
         case MODE_SERVICE:
             LOG_WRN("Command 'RELAYOFF' denied: device is in SERVICE mode.");
-            response_content = (uint8_t *)content_r_cna_relay_on;
+            response_content = (uint8_t *)content_r_cna_main_on;
             break;
 
         case MODE_MANUAL:
-            LOG_INF("Mode is MANUAL, executing RELAYOFF.");
-            relay_turn_off();
-            break;
-
         case MODE_AUTOMATIC:
-            LOG_INF("Mode is AUTOMATIC, executing RELAYOFF.");
+            LOG_INF("Mode is %s, executing RELAYOFF.", current_mode==MODE_MANUAL ? "MANUAL" : "AUTOMATIC");
             relay_turn_off();
             break;
 
