@@ -1,14 +1,15 @@
 #include <zephyr/logging/log.h>
 #include <string.h> // for strchr, memcpy, strncpy, etc.
+#include <stdlib.h> // for atoi
+
 #include "command/cmd_table.h"
 #include "command/cmd_handler.h"
 #include "command/cmd_imei.h"
-#include <stdlib.h> // for atoi
+
 
 LOG_MODULE_REGISTER(cmd_handler, LOG_LEVEL_INF);
 
 
-// Extract command and optional value from input string "CMD,VALUE" or "CMD"
 static void extract_command_value(const char *input, char *cmd_out, size_t cmd_max_len, int *value_out)
 {
     const char *comma_pos = strchr(input, ',');
@@ -29,7 +30,7 @@ static void extract_command_value(const char *input, char *cmd_out, size_t cmd_m
 // Special handler for SETIMEI command that takes IMEI data
 uint8_t *process_cmd_with_imei(const char *cmd_raw, const uint8_t *imei_data, uint8_t *rsp_len)
 {
-    char cmd[MAX_CMD_LEN];
+    char cmd[MAX_CMD_LEN]; // why not dynamic allocation ?
     int value = 0;
 
     if (!cmd_raw || !rsp_len) {

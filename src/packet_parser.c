@@ -6,7 +6,7 @@
 #include "command/cmd_handler.h"
 
 #include <zephyr/logging/log.h>
-#include <string.h>
+#include <string.h>                 // for memcpy, strncmp
 
 // --- Protocol Constants ---
 #define HEADER_BYTE         0x78

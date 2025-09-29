@@ -26,7 +26,8 @@ int mode_manager_init(void);
 /**
  * @brief Sets the current operational mode of the device.
  *
- * @param mode The new mode to set.
+ * @param mode The new mode to set. Must be one of enum type device_mode_t:
+ *                     MODE_MANUAL, MODE_AUTOMATIC, or MODE_SERVICE.
  */
 void mode_manager_set_mode(device_mode_t mode);
 

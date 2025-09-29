@@ -15,6 +15,8 @@ target_include_directories(app PRIVATE inc)
 #target_include_directories(app PRIVATE inc/command)
 #target_include_directories(app PRIVATE src)
 
+# FILE(GLOB app_sources src/*.c)
+
 # NORDIC SDK APP START
 target_sources(app PRIVATE
   src/main.c

@@ -8,6 +8,7 @@ LOG_MODULE_REGISTER(mode_manager, LOG_LEVEL_INF);
 static device_mode_t current_mode;
 extern terminal_info_t terminal_info;
 
+
 int mode_manager_init(void)
 {
     // The main function is now responsible for loading settings.

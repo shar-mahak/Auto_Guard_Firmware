@@ -1,25 +1,29 @@
+#include <zephyr/logging/log.h>
+#include <zephyr/kernel.h>          // For k_uptime_get()
+
 #include "command/cmd_charge.h"
 #include "command/cmd_relay.h"      // For relay control functions
 #include "mode_manager.h"           // For mode checking
 #include "content_data.h"
-#include <zephyr/logging/log.h>
-#include <zephyr/kernel.h>          // For k_uptime_get()
+
 
 #define CHARGE_OFF_TRIGGER_COUNT 3
 #define CHARGE_OFF_TIME_WINDOW_MS 20000 // 20 seconds
 
 LOG_MODULE_REGISTER(cmd_charge, LOG_LEVEL_INF);
 
+
 // --- Externs for response content ---
 extern const uint8_t content_r_CNA_power[CONTENT_R_LEN];
 extern const uint8_t content_r_charge_off[CONTENT_R_LEN];
-//extern const uint8_t content_r_CNA_power[CONTENT_R_LEN];
 extern const uint8_t content_r_cna_main_on[CONTENT_R_LEN];
 
 // --- State for the 3-strikes logic ---
-static int charge_off_counter = 0;
-static int64_t first_charge_off_timestamp = 0;
-static bool relay_triggered_by_charge_logic = false;
+static int charge_off_counter = 0;                          // Counts the number of time CHARGEOFF is received in status command
+static int64_t first_charge_off_timestamp = 0;              // Keeps track of the time(ms) at which the first CHARGEOFF was detected
+static bool relay_triggered_by_charge_logic = false;        // Keeps track of the reason by which the relay was turned on, charge-off packet in this case
+
+
 
 uint8_t *handle_charge_on(int value, uint8_t *rsp_len)
 {
@@ -46,6 +50,9 @@ uint8_t *handle_charge_on(int value, uint8_t *rsp_len)
                 relay_turn_off();
                 relay_triggered_by_charge_logic = false; // Reset the flag
             }
+
+            // 3. Set timer of 20 sec if charge on not detected turn siren on and trigger relay
+
             break;
 
         default:
@@ -66,8 +73,8 @@ uint8_t *handle_charge_off(int value, uint8_t *rsp_len)
 
     switch (current_mode) {
         case MODE_SERVICE:
-            LOG_WRN("Command 'CHARGEOFF' denied: device is in SERVICE mode.");
-            response_content = (uint8_t *)content_r_CNA_power;
+            // LOG_WRN("Command 'CHARGEOFF' denied: device is in SERVICE mode.");
+            response_content = (uint8_t *)content_r_cna_main_on;
             break;
 
         case MODE_MANUAL:

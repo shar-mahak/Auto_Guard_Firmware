@@ -8,10 +8,11 @@
 #include <dk_buttons_and_leds.h>
 #include <zephyr/bluetooth/gatt.h>
 #include <string.h> // For memset
+
 #include "command/cmd_siron.h"
 #include "command/cmd_imei.h"
 #include "command/cmd_relay.h"
-
+#include "command/cmd_siron.h"
 #include "gatt_svc.h"
 #include "storage.h"
 #include "terminal_info.h"
@@ -133,8 +134,8 @@ int main(void)
         terminal_info.mode = (uint8_t)MODE_AUTOMATIC;
         terminal_info.relay_status = 0; // OFF
         terminal_info.siron_status = 0; // OFF
-        terminal_info.battery_level = 100; // Assume full battery on first boot
-        terminal_info.charger_connected = 0; // Not connected
+        terminal_info.internal_batt_voltage = 0; // Assume full battery on first boot
+        terminal_info.power_in_voltag = 0; // Not connected
         terminal_info.ignition_status = 0; // OFF
         terminal_info.rssi_val = 0; // No signal
         

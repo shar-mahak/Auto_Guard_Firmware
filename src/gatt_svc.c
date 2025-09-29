@@ -1,13 +1,16 @@
-#include "gatt_svc.h"
-#include "packet_parser.h"  // Include your packet parser
-
 #include <zephyr/logging/log.h>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/gatt.h>
-#include <string.h>
-#include <stdlib.h>
+// #include <string.h>
+#include <stdlib.h>      // For free
+
+#include "gatt_svc.h"
+#include "packet_parser.h"  // Include your packet parser
+#include "terminal_info.h"  // For print_temrinal_info
 
 LOG_MODULE_REGISTER(gatt_svc, LOG_LEVEL_DBG);
+
+extern terminal_info_t terminal_info;
 
 /* Static values for Device Info Service */
 static const char manufacturer_name[] = "Wheelseye";
@@ -103,6 +106,9 @@ int gatt_svc_notify_command(const uint8_t *data, uint16_t len)
     return bt_gatt_notify(NULL, &command_svc.attrs[1], data, len);
 }
 
+/**
+ * @brief Callback function for Command service 
+ */
 static ssize_t cmd_data_write_cb(struct bt_conn *conn,
                                  const struct bt_gatt_attr *attr,
                                  const void *buf, uint16_t len,
@@ -117,8 +123,11 @@ static ssize_t cmd_data_write_cb(struct bt_conn *conn,
     // Cast buf to const uint8_t* to match packet_parser signature
     const uint8_t *cmd_data = (const uint8_t *)buf;
 
+    // get rssi
+    int8_t rssi = 0; //bt_le_read_rssi(conn);
+
     // Call packet_parser on this single chunk as the full packet
-    packet_parser(cmd_data, len, &response_packet, &response_len, 0);
+    packet_parser(cmd_data, len, &response_packet, &response_len, rssi);
 
     if (response_packet && response_len > 0) {
         LOG_HEXDUMP_INF(response_packet, response_len, "Sending response packet");
@@ -134,6 +143,9 @@ static ssize_t cmd_data_write_cb(struct bt_conn *conn,
     } else {
         LOG_WRN("No valid response packet generated");
     }
+
+    // printing required terminal infor for testing only
+    LOG_INF("MODE:%d REALY:%d SIRON:%d", terminal_info.mode, terminal_info.relay_status, terminal_info.siron_status);
 
     return len;
 }
