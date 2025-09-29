@@ -19,11 +19,11 @@ extern uint16_t generate_packet_CRC_16(const uint8_t *data, uint16_t offset, uin
 extern uint16_t swap_uint16_endian(uint16_t val);
 
 // Build response packet
-uint8_t *get_response_packet(uint8_t packet_type, const uint8_t *cmd_rsp_content, uint8_t cmd_rsp_content_len, uint8_t *response_len)
+uint8_t *get_response_packet(uint8_t packet_type, const uint8_t *info_content, uint8_t info_content_len, uint8_t *response_len)
 {
     if (response_len == NULL) return NULL;
 
-    *response_len = 2 + 1 + 1 + cmd_rsp_content_len + 2 + 2;
+    *response_len = 2 + 1 + 1 + info_content_len + 2 + 2;
 
     uint8_t *response = malloc(*response_len);
     if (!response)
@@ -38,21 +38,21 @@ uint8_t *get_response_packet(uint8_t packet_type, const uint8_t *cmd_rsp_content
     response[1] = 0x78;
 
     response[2] = packet_type;
-    response[3] = cmd_rsp_content_len;
+    response[3] = info_content_len;
 
-    if (cmd_rsp_content && cmd_rsp_content_len > 0)
+    if (info_content && info_content_len > 0)
     {
-        memcpy(&response[4], cmd_rsp_content, cmd_rsp_content_len);
+        memcpy(&response[4], info_content, info_content_len);
     }
 
-    uint16_t crc = generate_packet_CRC_16(response, 2, cmd_rsp_content_len + 2);
+    uint16_t crc = generate_packet_CRC_16(response, 2, info_content_len + 2);
     crc = swap_uint16_endian(crc);
 
-    response[4 + cmd_rsp_content_len] = (crc >> 8) & 0xFF;
-    response[5 + cmd_rsp_content_len] = crc & 0xFF;
+    response[4 + info_content_len] = (crc >> 8) & 0xFF;
+    response[5 + info_content_len] = crc & 0xFF;
 
-    response[6 + cmd_rsp_content_len] = 0x0D;
-    response[7 + cmd_rsp_content_len] = 0x0A;
+    response[6 + info_content_len] = 0x0D;
+    response[7 + info_content_len] = 0x0A;
 
     LOG_HEXDUMP_INF(response, *response_len, "Response Packet");
 
