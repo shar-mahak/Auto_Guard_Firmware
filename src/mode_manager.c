@@ -5,7 +5,7 @@
 
 LOG_MODULE_REGISTER(mode_manager, LOG_LEVEL_INF);
 
-static device_mode_t current_mode; // why can't current mode be fetched from terminal_info.mode ?
+static device_mode_t current_mode;
 extern terminal_info_t terminal_info;
 
 
