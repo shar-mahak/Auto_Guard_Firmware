@@ -3,25 +3,35 @@
 
 // Content data structures and function prototypes
 
-#define CONTENT_R_LEN 12  // same as your esp32 content length
+#define CONTENT_R_LEN 12  // Maximum content length for byte array conversion
 
-extern const uint8_t content_r_ign_on[CONTENT_R_LEN];
-extern const uint8_t content_r_ign_off[CONTENT_R_LEN];
-extern const uint8_t content_r_srn_off[CONTENT_R_LEN];
-extern const uint8_t content_r_srn_on[CONTENT_R_LEN];
-extern const uint8_t content_r_protect_on[CONTENT_R_LEN];
-extern const uint8_t content_r_protect_off[CONTENT_R_LEN];
-extern const uint8_t content_r_main_on[CONTENT_R_LEN];
-extern const uint8_t content_r_main_off[CONTENT_R_LEN];
-extern const uint8_t content_r_snz_on[CONTENT_R_LEN];
-extern const uint8_t content_r_snz_off[CONTENT_R_LEN];
-extern const uint8_t content_r_cna_main_on[CONTENT_R_LEN];
-extern const uint8_t content_r_charge_on[CONTENT_R_LEN];
-extern const uint8_t content_r_charge_off[CONTENT_R_LEN];
-extern const uint8_t content_r_cna_charge_off[CONTENT_R_LEN];
-extern const uint8_t content_r_cna_relay_on[CONTENT_R_LEN];
-extern const uint8_t content_r_relay_on_so[CONTENT_R_LEN];
-extern const uint8_t content_r_CNA_power[CONTENT_R_LEN];
-extern const uint8_t content_r_imei_ok[CONTENT_R_LEN];
-extern const uint8_t content_r_imei_error[CONTENT_R_LEN];
-extern const uint8_t content_r_INFOLOG[4];
+// Content ID enumeration for efficient string-to-byte conversion
+typedef enum {
+    CONTENT_ID_IGN_ON = 0,
+    CONTENT_ID_IGN_OFF,
+    CONTENT_ID_SRN_OFF,
+    CONTENT_ID_SRN_ON,
+    CONTENT_ID_PROTECT_ON,
+    CONTENT_ID_PROTECT_OFF,
+    CONTENT_ID_MAIN_ON,
+    CONTENT_ID_MAIN_OFF,
+    CONTENT_ID_SNZ_ON,
+    CONTENT_ID_SNZ_OFF,
+    CONTENT_ID_CNA_MAIN_ON,
+    CONTENT_ID_CHARGE_ON,
+    CONTENT_ID_CHARGE_OFF,
+    CONTENT_ID_CNA_CHARGE_OFF,
+    CONTENT_ID_CNA_RELAY_ON,
+    CONTENT_ID_RELAY_ON_SO,
+    CONTENT_ID_CNA_POWER,
+    CONTENT_ID_IMEI_OK,
+    CONTENT_ID_IMEI_ERROR,
+    CONTENT_ID_INFOLOG,
+    CONTENT_ID_COUNT
+} content_id_t;
+
+// Content strings array declaration
+extern const char *content_strings[];
+
+// Main function to convert string content to byte array is now in utils.h
+// Use get_content_bytes(content_id, &len) directly in command handlers

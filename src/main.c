@@ -17,6 +17,9 @@
 #include "storage.h"
 #include "terminal_info.h"
 #include "mode_manager.h"
+#include "adc.h"
+#include "auto_relay_manager.h"
+#include "peripheral_info.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
@@ -26,7 +29,7 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
 #define RUN_STATUS_LED          DK_LED1
 #define CON_STATUS_LED          DK_LED2
-#define RUN_LED_BLINK_INTERVAL  1000  // Consider longer interval for power saving in prod
+#define RUN_LED_BLINK_INTERVAL  2000  // Increased for power saving
 
 #define STACKSIZE               1024
 #define PRIORITY                7
@@ -85,6 +88,10 @@ static void connected(struct bt_conn *conn, uint8_t err) {
     // Save connection reference for further use (e.g., notifications)
     default_conn = bt_conn_ref(conn);
 
+    // Update BLE connection status
+    peripheral_info.ble_connected = 1;
+    auto_relay_notify_ble_status(true);
+
     // Turn on connection status LED
     dk_set_led_on(CON_STATUS_LED);
 }
@@ -97,6 +104,10 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
         bt_conn_unref(default_conn);
         default_conn = NULL;
     }
+
+    // Update BLE connection status
+    peripheral_info.ble_connected = 0;
+    auto_relay_notify_ble_status(false);
 
     dk_set_led_off(CON_STATUS_LED);
 }
@@ -134,8 +145,10 @@ int main(void)
         terminal_info.mode = (uint8_t)MODE_AUTOMATIC;
         terminal_info.relay_status = 0; // OFF
         terminal_info.siron_status = 0; // OFF
-        terminal_info.internal_batt_voltage = 0; // Assume full battery on first boot
-        terminal_info.power_in_voltag = 0; // Not connected
+        terminal_info.boost_out_voltage = 0; // Not connected
+        terminal_info.power_in_voltage = 0; // Not connected
+        terminal_info.ign_in_voltage = 0; // Not connected
+        terminal_info.ign_out_voltage = 0; // Not connected
         terminal_info.ignition_status = 0; // OFF
         terminal_info.rssi_val = 0; // No signal
         
@@ -162,6 +175,12 @@ int main(void)
     err = mode_manager_init();
     if (err) {
         LOG_ERR("Mode manager initialization failed: %d", err);
+    }
+    
+    // Initialize automatic relay manager
+    err = auto_relay_manager_init();
+    if (err) {
+        LOG_ERR("Auto relay manager initialization failed: %d", err);
     }
     
     // Restore relay state from storage
@@ -219,13 +238,61 @@ int main(void)
         LOG_ERR("IMEI command handler initialization failed: %d", err);
     }
 
-    // Main loop: Blink LED, avoid busy looping
+    // Initialize ADC
+    err = adc_init();
+    if (err) {
+        LOG_ERR("ADC initialization failed: %d", err);
+    } else {
+        LOG_INF("ADC initialized successfully");
+    }
+
+    // Main loop: Blink LED, read ADC channels, avoid busy looping with power management
     while (1) {
         dk_set_led(RUN_STATUS_LED, blink_state);
         blink_state = !blink_state;
 
-        // Consider increasing this interval or using event-driven mechanisms to save power
+        // Read each ADC channel individually and update terminal info
+        int boost_voltage = read_from_channel(ADC_BOOST_OUT);
+        int ign_in_voltage = read_from_channel(ADC_IGN_IN);
+        int ign_out_voltage = read_from_channel(ADC_IGN_OUT);
+        int pwr_in_voltage = read_from_channel(ADC_PWR_IN);
+
+        // Update terminal info with valid readings only
+        if (boost_voltage >= 0) {
+            terminal_info.boost_out_voltage = (uint16_t)boost_voltage;
+        }
+        if (ign_in_voltage >= 0) {
+            terminal_info.ign_in_voltage = (uint16_t)ign_in_voltage;
+        }
+        if (ign_out_voltage >= 0) {
+            terminal_info.ign_out_voltage = (uint16_t)ign_out_voltage;
+        }
+        if (pwr_in_voltage >= 0) {
+            terminal_info.power_in_voltage = (uint16_t)pwr_in_voltage;
+        }
+
+        // Log ADC readings periodically (every 10th iteration to reduce log spam)
+        static int log_counter = 0;
+        if (++log_counter >= 10) {
+            log_counter = 0;
+            LOG_INF("ADC Readings - Boost: %d mV, IGN_IN: %d mV, IGN_OUT: %d mV, PWR_IN: %d mV",
+                terminal_info.boost_out_voltage,
+                terminal_info.ign_in_voltage,
+                terminal_info.ign_out_voltage,
+                terminal_info.power_in_voltage);
+        }
+
+        // Process automatic relay logic
+        auto_relay_process();
+        
+        // Check for SIM status changes
+        auto_relay_check_sim_status();
+
+        // Use longer sleep interval for power saving
         k_sleep(K_MSEC(RUN_LED_BLINK_INTERVAL));
+        
+        // System will automatically enter low power mode during sleep
+        // due to CONFIG_TICKLESS_KERNEL=y and CONFIG_PM_DEVICE=y
     }
 
     return 0;

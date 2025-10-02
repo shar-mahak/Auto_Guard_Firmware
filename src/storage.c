@@ -55,10 +55,20 @@ int storage_init(void)
 
 int storage_save_terminal_info(const terminal_info_t *info)
 {
+    if (!info) {
+        LOG_ERR("Invalid terminal_info pointer");
+        return -EINVAL;
+    }
+
     int ret = nvs_write(&fs, KEY_ID_TERMINAL_INFO, info, sizeof(terminal_info_t));
     if (ret < 0) {
         LOG_ERR("NVS write failed for terminal_info: %d", ret);
         return ret;
+    }
+
+    if (ret != sizeof(terminal_info_t)) {
+        LOG_ERR("NVS write size mismatch: expected %zu, got %d", sizeof(terminal_info_t), ret);
+        return -EIO;
     }
 
     LOG_DBG("Saved terminal_info struct (%d bytes)", ret);
@@ -67,6 +77,11 @@ int storage_save_terminal_info(const terminal_info_t *info)
 
 int storage_load_terminal_info(terminal_info_t *info)
 {
+    if (!info) {
+        LOG_ERR("Invalid terminal_info pointer");
+        return -EINVAL;
+    }
+
     ssize_t bytes_read = nvs_read(&fs, KEY_ID_TERMINAL_INFO, info, sizeof(terminal_info_t));
     if (bytes_read < 0) {
         // This is an expected error if the key has never been written.

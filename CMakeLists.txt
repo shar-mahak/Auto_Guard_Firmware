@@ -29,6 +29,8 @@ target_sources(app PRIVATE
   src/gatt_svc.c
   src/mode_manager.c
   src/storage.c
+  src/adc.c
+  src/auto_relay_manager.c
   src/command/cmd_handler.c
   src/command/cmd_table.c
   src/command/cmd_charge.c

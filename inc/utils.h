@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include "content_data.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -11,7 +12,9 @@ extern "C" {
 bool is_imei_set(const uint8_t *imei);
 uint16_t swap_uint16_endian(uint16_t val);
 uint16_t generate_packet_CRC_16(const uint8_t *data, uint16_t offset, uint16_t length);
-uint8_t *create_subarray(const uint8_t *src, size_t start, size_t end);
+
+// Generic content string to byte array conversion
+const uint8_t *get_content_bytes(content_id_t content_id, uint8_t *output_len);
 
 #ifdef __cplusplus
 }
