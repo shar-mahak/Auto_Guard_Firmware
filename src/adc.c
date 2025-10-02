@@ -63,7 +63,7 @@ int adc_init()
     return 0;
 }
 
-int read_from_channel(enum adc_channel ch)
+int32_t read_from_channel(enum adc_channel ch)
 {
     int err;
     int32_t val_mv;

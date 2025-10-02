@@ -38,6 +38,7 @@ target_sources(app PRIVATE
   src/command/cmd_protect.c
   src/command/cmd_imei.c
   src/adc.c
+  src/pwm.c
 )
 
 # NORDIC SDK APP END
