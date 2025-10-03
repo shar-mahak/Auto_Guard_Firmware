@@ -192,6 +192,13 @@ int main(void)
         LOG_INF("Relay state is OFF (from storage)");
     }
 
+    // Initialize ADC for reading into terminal info
+    err = adc_init();
+    if(err) {
+        LOG_ERR("Error initializing ADC");
+        return err;
+    }
+
     err = dk_leds_init();
     if (err) {
         LOG_ERR("LED init failed (err %d)", err);

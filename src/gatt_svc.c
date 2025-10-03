@@ -137,7 +137,7 @@ static ssize_t cmd_data_write_cb(struct bt_conn *conn,
 
     // printing required terminal infor for testing only
     LOG_INF("MODE:%d REALY:%d SIRON:%d", terminal_info.mode, terminal_info.relay_status, terminal_info.siron_status);
-
+    LOG_INF("batt:%d ign_in:%d ign_out:%d pwr_in:%d", terminal_info.internal_batt_voltage, terminal_info.ingnition_in_voltag, terminal_info.ignition_out_voltage, terminal_info.power_in_voltag);
     return len;
 }
 
