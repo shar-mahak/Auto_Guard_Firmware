@@ -9,6 +9,7 @@
 #include "terminal_info.h"
 #include "peripheral_info.h" // For speed
 #include "content_data.h"
+#include "utils.h"
 #include "storage.h" // For saving relay state
 #include "pwm.h"
 #include "adc.h"
@@ -41,11 +42,7 @@ static void save_relay_state(void)
     }
 }
 
-// Assumed response arrays from content_data.h. Adjust names if necessary.
-extern const uint8_t content_r_ign_off[CONTENT_R_LEN];
-extern const uint8_t content_r_cna_relay_on[CONTENT_R_LEN];
-extern const uint8_t content_r_ign_on[CONTENT_R_LEN];
-extern const uint8_t content_r_cna_main_on[CONTENT_R_LEN];
+// Using generic get_content_bytes function from utils.h
 
 // Public init function to be called once at startup from main.c
 int cmd_relay_init(void)
@@ -131,33 +128,38 @@ void relay_turn_on(void)
     
     terminal_info.relay_status = RELAY_STATUS_ON;
     save_relay_state(); // Save state to storage
-    LOG_INF("Relay turned ON by speed-checked trigger.");
+    LOG_INF("Relay turned ON by speed-checked trigger");
 }
 
 void relay_turn_off(void)
 {
     if (!device_is_ready(relay.port)) {
-        LOG_ERR("Relay device not ready.");
+        LOG_ERR("Relay device not ready");
         return;
     }
-    gpio_pin_set_dt(&relay, 0);
+
+    int err = gpio_pin_set_dt(&relay, 0);
+    if (err) {
+        LOG_ERR("Failed to clear relay GPIO: %d", err);
+        return;
+    }
+
     terminal_info.relay_status = RELAY_STATUS_OFF;
     save_relay_state(); // Save state to storage
-    LOG_INF("Relay turned OFF.");
+    LOG_INF("Relay turned OFF");
 }
 
 uint8_t *handle_relay_on(int value, uint8_t *rsp_len)
 {
     LOG_INF("Handling RELAYON command");
     device_mode_t current_mode = mode_manager_get_mode();
-    uint8_t *response_content = (uint8_t *)content_r_ign_off; // Default to REALY ON
+    uint8_t *response_content = (uint8_t *)get_content_bytes(CONTENT_ID_IGN_OFF, rsp_len); // Default to REALY ON
 
-    *rsp_len = CONTENT_R_LEN;
 
     switch (current_mode) {
         case MODE_SERVICE:
             LOG_WRN("Command 'RELAYON' denied: device is in SERVICE mode.");
-            response_content = (uint8_t *)content_r_cna_main_on;
+            response_content = (uint8_t *)get_content_bytes(CONTENT_ID_CNA_MAIN_ON, rsp_len);
             break;
 
         case MODE_MANUAL:
@@ -166,16 +168,16 @@ uint8_t *handle_relay_on(int value, uint8_t *rsp_len)
             
             if (!relay_trigger_with_speed_check()) {
                 // The operation was blocked by the speed check or another error.
-                response_content = (uint8_t *)content_r_cna_relay_on; // Send CNA:RELAYON
+                response_content = (uint8_t *)get_content_bytes(CONTENT_ID_CNA_RELAY_ON, rsp_len); // Send CNA:RELAYON
                 return response_content;
             }
             // if the relay was turned ON
-            response_content = (uint8_t *)content_r_ign_off; // Since realy is on so we can send IGN OFF OK
+            response_content = (uint8_t *)get_content_bytes(CONTENT_ID_IGN_OFF, rsp_len); // Since realy is on so we can send IGN OFF OK
             break;
 
         default:
             LOG_ERR("Unknown device mode: %d", current_mode);
-            response_content = (uint8_t *)content_r_cna_relay_on;
+            response_content = (uint8_t *)get_content_bytes(CONTENT_ID_CNA_RELAY_ON, rsp_len);
             break;
     }
 
@@ -186,14 +188,13 @@ uint8_t *handle_relay_off(int value, uint8_t *rsp_len)
 {
     LOG_INF("Handling RELAYOFF command");
     device_mode_t current_mode = mode_manager_get_mode();
-    uint8_t *response_content = (uint8_t *)content_r_ign_on; // Default to OK
+    uint8_t *response_content = (uint8_t *)get_content_bytes(CONTENT_ID_IGN_ON, rsp_len); // Default to OK
 
-    *rsp_len = CONTENT_R_LEN;
 
     switch (current_mode) {
         case MODE_SERVICE:
             LOG_WRN("Command 'RELAYOFF' denied: device is in SERVICE mode.");
-            response_content = (uint8_t *)content_r_cna_main_on;
+            response_content = (uint8_t *)get_content_bytes(CONTENT_ID_CNA_MAIN_ON, rsp_len);
             break;
 
         case MODE_MANUAL:
@@ -204,7 +205,7 @@ uint8_t *handle_relay_off(int value, uint8_t *rsp_len)
 
         default:
             LOG_ERR("Unknown device mode: %d", current_mode);
-            response_content = (uint8_t *)content_r_cna_relay_on;
+            response_content = (uint8_t *)get_content_bytes(CONTENT_ID_CNA_RELAY_ON, rsp_len);
             break;
     }
 

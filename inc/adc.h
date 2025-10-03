@@ -4,26 +4,31 @@
 extern "C" {
 #endif
 
-/* EXPLAIN GAIN HERE */
+
+/* ADC gain factor for voltage scaling */
 #define GAIN 62
 
 /* Number of ADC channels being used */
 #define ADC_CHANNEL_NUM 4
 
-/* ADC channel read time period in ms */
-#define ADC_TASK_DATA_UPDATE_MS 500
+/* Maximum ADC reading value in mV */
+#define ADC_MAX_MV 3300
+
+/* Minimum ADC reading value in mV */
+#define ADC_MIN_MV 0
 /**
  * @brief enums for accessing the ADC channels with right indexes
  */
-enum adc_channel{
-    ADC_BOOST_OUT,
-    ADC_IGN_IN,
-    ADC_IGN_OUT,
-    ADC_PWR_IN
-};
+typedef enum {
+    ADC_BOOST_OUT = 0,
+    ADC_IGN_IN = 1,
+    ADC_IGN_OUT = 2,
+    ADC_PWR_IN = 3,
+    ADC_CHANNEL_COUNT = 4
+} adc_channel_t;
 
 /**
- * @brief Check if devictree pointers are initialized sucessfully 
+ * @brief Check if devicetree pointers are initialized successfully 
  * and initialize the sequence structs.
  * 
  * @return -1 - devicetree pointer not correct
@@ -31,21 +36,15 @@ enum adc_channel{
  * -3 - Couldn't initialize sequence
  * 0 - Success
  */
-int adc_init();
+int adc_init(void);
 
 /**
  * @brief Reads ADC channel for the parameter provided and returns the
  * value in milli volts.
  * 
  * @param[in] ch one of enums from enum edc_channel
- * 
- * @return val_mv voltage converted into millivolts
- * -1 adc_read error
- * -2 adc_raw_to_millivolts_dt error
- * 
- * @note Conversion from Raw value to correct voltage not implemented
  */
-int32_t read_from_channel(enum adc_channel ch);
+int32_t read_from_channel(adc_channel_t ch);
 
 // int adc_task_entry(void *p1, void *p2, void *p3);
 

@@ -1,0 +1,76 @@
+# Static partition map for auto-guard-firmware
+# Based on the current working partitions.yml layout
+# nRF52832 has 512KB flash (0x80000 bytes)
+# Flash sector size: 4KB (0x1000 bytes) - all partitions must be sector-aligned
+
+# Application (227.5 KB) - actual app space
+app:
+  address: 0xc200
+  end_address: 0x45000
+  region: flash_primary
+  size: 0x38e00
+mcuboot:
+  address: 0x0
+  end_address: 0xc000
+  placement:
+    align:
+      end: 0x1000
+    before:
+    - mcuboot_primary
+  region: flash_primary
+  size: 0xc000
+mcuboot_pad:
+  address: 0xc000
+  end_address: 0xc200
+  placement:
+    align:
+      start: 0x1000
+    before:
+    - mcuboot_primary_app
+  region: flash_primary
+  size: 0x200
+mcuboot_primary:
+  address: 0xc000
+  end_address: 0x45000
+  orig_span: &id001
+  - mcuboot_pad
+  - app
+  region: flash_primary
+  sharers: 0x1
+  size: 0x39000
+  span: *id001
+mcuboot_primary_app:
+  address: 0xc200
+  end_address: 0x45000
+  orig_span: &id002
+  - app
+  region: flash_primary
+  size: 0x38e00
+  span: *id002
+mcuboot_secondary:
+  address: 0x45000
+  end_address: 0x7e000
+  placement:
+    after:
+    - mcuboot_primary
+    align:
+      start: 0x1000
+  region: flash_primary
+  share_size:
+  - mcuboot_primary
+  size: 0x39000
+settings_storage:
+  address: 0x7e000
+  end_address: 0x80000
+  placement:
+    align:
+      start: 0x1000
+    before:
+    - end
+  region: flash_primary
+  size: 0x2000
+sram_primary:
+  address: 0x20000000
+  end_address: 0x20010000
+  region: sram_primary
+  size: 0x10000

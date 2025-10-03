@@ -2,61 +2,59 @@
 #include "response_builder.h"
 #include "utils.h"
 #include <zephyr/logging/log.h>
-#include <stdlib.h>
 #include <string.h>
-#include <ctype.h>
-#include <strings.h>    // for strcasecmp
 #include "terminal_info.h"
 #include "peripheral_info.h"
 
 #define HEADER 0x7878
 #define STOPBIT 0x0D0A
+#define MAX_RESPONSE_LEN 32  // Reduced for RAM optimization
 
 LOG_MODULE_REGISTER(response_builder, LOG_LEVEL_INF);
+
+// Static response buffer to avoid dynamic allocation
+static uint8_t response_buffer[MAX_RESPONSE_LEN];
 
 // CRC and endian helpers declared elsewhere
 extern uint16_t generate_packet_CRC_16(const uint8_t *data, uint16_t offset, uint16_t length);
 extern uint16_t swap_uint16_endian(uint16_t val);
 
-// Build response packet
+// Build response packet using static buffer
 uint8_t *get_response_packet(uint8_t packet_type, const uint8_t *info_content, uint8_t info_content_len, uint8_t *response_len)
 {
     if (response_len == NULL) return NULL;
 
     *response_len = 2 + 1 + 1 + info_content_len + 2 + 2;
-
-    uint8_t *response = malloc(*response_len);
-    if (!response)
-    {
-        LOG_ERR("Failed to allocate response buffer");
+    
+    // Check if response fits in static buffer
+    if (*response_len > MAX_RESPONSE_LEN) {
+        LOG_ERR("Response too large: %d > %d", *response_len, MAX_RESPONSE_LEN);
         return NULL;
     }
 
-    memset(response, 0, *response_len);
+    memset(response_buffer, 0, *response_len);
 
-    response[0] = 0x78;
-    response[1] = 0x78;
-
-    response[2] = packet_type;
-    response[3] = info_content_len;
+    response_buffer[0] = 0x78;
+    response_buffer[1] = 0x78;
+    response_buffer[2] = packet_type;
+    response_buffer[3] = info_content_len;
 
     if (info_content && info_content_len > 0)
     {
-        memcpy(&response[4], info_content, info_content_len);
+        memcpy(&response_buffer[4], info_content, info_content_len);
     }
 
-    uint16_t crc = generate_packet_CRC_16(response, 2, info_content_len + 2);
+    uint16_t crc = generate_packet_CRC_16(response_buffer, 2, info_content_len + 2);
     crc = swap_uint16_endian(crc);
 
-    response[4 + info_content_len] = (crc >> 8) & 0xFF;
-    response[5 + info_content_len] = crc & 0xFF;
+    response_buffer[4 + info_content_len] = (crc >> 8) & 0xFF;
+    response_buffer[5 + info_content_len] = crc & 0xFF;
+    response_buffer[6 + info_content_len] = 0x0D;
+    response_buffer[7 + info_content_len] = 0x0A;
 
-    response[6 + info_content_len] = 0x0D;
-    response[7 + info_content_len] = 0x0A;
+    LOG_HEXDUMP_INF(response_buffer, *response_len, "Response Packet");
 
-    LOG_HEXDUMP_INF(response, *response_len, "Response Packet");
-
-    return response;
+    return response_buffer;
 }
 
 uint8_t build_response_packet(uint8_t *buffer, size_t buffer_size, uint8_t packet_type, const uint8_t *content, uint8_t content_len)
