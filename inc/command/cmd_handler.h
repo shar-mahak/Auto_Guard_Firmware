@@ -39,7 +39,7 @@ extern "C" {
  *   Input: "STATUS"
  *   Output: cmd_out = "STATUS", value_out = 0
  */
-static void extract_command_value(const char *input, char *cmd_out, size_t cmd_max_len, int *value_out);
+// static void extract_command_value(const char *input, char *cmd_out, size_t cmd_max_len, int *value_out);
 
 
 /**

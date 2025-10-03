@@ -1,5 +1,9 @@
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* EXPLAIN GAIN HERE */
 #define GAIN 62
 
@@ -30,10 +34,21 @@ enum adc_channel{
 int adc_init();
 
 /**
- * @brief 
+ * @brief Reads ADC channel for the parameter provided and returns the
+ * value in milli volts.
  * 
  * @param[in] ch one of enums from enum edc_channel
+ * 
+ * @return val_mv voltage converted into millivolts
+ * -1 adc_read error
+ * -2 adc_raw_to_millivolts_dt error
+ * 
+ * @note Conversion from Raw value to correct voltage not implemented
  */
-int read_from_channel(enum adc_channel ch);
+int32_t read_from_channel(enum adc_channel ch);
 
-int adc_task_entry(void *p1, void *p2, void *p3);
+// int adc_task_entry(void *p1, void *p2, void *p3);
+
+#ifdef __cplusplus
+}
+#endif

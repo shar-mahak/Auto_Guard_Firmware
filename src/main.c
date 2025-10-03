@@ -18,6 +18,7 @@
 #include "terminal_info.h"
 #include "mode_manager.h"
 #include "adc.h"
+#include "pwm.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
@@ -180,6 +181,8 @@ int main(void)
         LOG_ERR("Error initializing ADC");
         return err;
     }
+
+    err = pwm_init();
 
     err = dk_leds_init();
     if (err) {

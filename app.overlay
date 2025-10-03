@@ -23,6 +23,16 @@
             gpios = <&gpio0 20 GPIO_ACTIVE_HIGH>;
             label = "Enable GPIO";
         };
+
+        boost_enable: boost_enable {
+            gpios = <&gpio0 8 GPIO_ACTIVE_HIGH>;
+            label = "Boost enable GPIO";
+        };
+
+        scr_relay: scr_gate {
+            gpios = <&gpio0 7 GPIO_ACTIVE_HIGH>;
+            label = "SCR GPIO for relay opeartion";
+        };
     };
 };
 
@@ -32,6 +42,8 @@
         relay = &relay_gpio;
         clk = &clk_gpio;
         enable = &enable_gpio;
+        boostenable = &boost_enable;
+        scr = &scr_relay;
     };
 };
 
@@ -81,4 +93,38 @@
 		zephyr,input-positive = <NRF_SAADC_AIN3>;
 		zephyr,resolution = <12>;
 	};
+};
+
+/ {
+    boost: boost {
+        compatible = "pwm-boost";
+        /* 20ms period giving us 50KHz wave */
+        pwms = <&pwm0 0 PWM_USEC(20) PWM_POLARITY_NORMAL>;
+        min-pulse = <PWM_USEC(1)>;
+        max-pulse = <PWM_USEC(20)>;
+    };
+};
+
+/* STEP 5.3 - Configure which pins pwm1 should use */
+&pwm0 {
+    status = "okay";
+    pinctrl-0 = <&pwm0_custom_boost>;
+    pinctrl-1 = <&pwm0_csleep_boost>;
+    pinctrl-names = "default", "sleep";
+};
+
+&pinctrl {
+    pwm0_custom_boost: pwm0_custom_boost {
+        group1 {
+            psels = <NRF_PSEL(PWM_OUT0, 0, 9)>;
+            nordic,invert;
+        };
+    };
+
+    pwm0_csleep_boost: pwm0_csleep_boost {
+        group1 {
+            psels = <NRF_PSEL(PWM_OUT0, 0, 9)>;
+            low-power-enable;
+        };
+    };
 };
