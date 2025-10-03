@@ -17,6 +17,7 @@
 #include "storage.h"
 #include "terminal_info.h"
 #include "mode_manager.h"
+#include "adc.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
@@ -171,6 +172,13 @@ int main(void)
         // This just ensures the state is consistent
     } else {
         LOG_INF("Relay state is OFF (from storage)");
+    }
+
+    // Initialize ADC for reading into terminal info
+    err = adc_init();
+    if(err) {
+        LOG_ERR("Error initializing ADC");
+        return err;
     }
 
     err = dk_leds_init();
