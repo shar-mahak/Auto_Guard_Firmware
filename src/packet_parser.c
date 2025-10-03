@@ -4,6 +4,7 @@
 #include "peripheral_info.h"
 #include "utils.h"
 #include "command/cmd_handler.h"
+#include "auto_relay_manager.h"
 
 #include <zephyr/logging/log.h>
 #include <string.h>                 // for memcpy, strncmp
@@ -30,6 +31,9 @@
 #define OFFSET_SPEED        13
 #define OFFSET_CMD_STRING   12
 
+// Fast header validation
+#define HEADER_MASK         0x7878
+
 LOG_MODULE_REGISTER(packet_parser, LOG_LEVEL_INF);
 
 // --- Extern declarations ---
@@ -52,6 +56,9 @@ static void handle_status_packet(const uint8_t *data, uint16_t data_len, uint8_t
     peripheral_info.status = data[OFFSET_STATUS];
     peripheral_info.speed  = data[OFFSET_SPEED];
     LOG_INF("Peripheral status: 0x%02X, speed: %d", peripheral_info.status, peripheral_info.speed);
+
+    // Notify auto relay manager about packet received (for SIM monitoring)
+    auto_relay_notify_packet_received();
 
     // Process implicit command based on charge status bit
     const char *command_str = ((peripheral_info.status >> 1) & 0x01) ? "CHARGEON" : "CHARGEOFF";
@@ -103,20 +110,32 @@ static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_
 
 void packet_parser(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len, int8_t rssi_val)
 {
-    *response_packet_len = 0; // Default to no response
-    *response_packet = NULL;  // Default to no response packet
+    // Initialize outputs to safe defaults
+    if (response_packet_len) {
+        *response_packet_len = 0;
+    }
+    if (response_packet) {
+        *response_packet = NULL;
+    }
 
+    // Validate all input parameters
     if (data == NULL || response_packet == NULL || response_packet_len == NULL) {
         LOG_ERR("Invalid null pointer argument");
         return;
     }
 
     if (data_len < MIN_PACKET_LEN) {
-        LOG_WRN("Data length too short: %d", data_len);
+        LOG_WRN("Data length too short: %d (min: %d)", data_len, MIN_PACKET_LEN);
         return;
     }
 
-    if (data[0] != HEADER_BYTE || data[1] != HEADER_BYTE) {
+    if (data_len > 512) {  // Reasonable upper limit
+        LOG_WRN("Data length too large: %d", data_len);
+        return;
+    }
+
+    // Fast header validation using 16-bit comparison
+    if (*((uint16_t*)data) != HEADER_MASK) {
         LOG_WRN("Invalid packet header: 0x%02X 0x%02X", data[0], data[1]);
         return;
     }

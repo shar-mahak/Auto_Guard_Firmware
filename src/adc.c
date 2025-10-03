@@ -1,142 +1,110 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/drivers/adc.h>
+#include <zephyr/kernel.h>
+#include <stdbool.h>
 
 #include "adc.h"
-#include "terminal_info.h"
 
-LOG_MODULE_REGISTER(adc, LOG_LEVEL_DBG);
+LOG_MODULE_REGISTER(adc, LOG_LEVEL_INF);
 
+/* Devicetree ADC channel pointers - stored in flash */
+static const struct adc_dt_spec adc_channels[ADC_CHANNEL_NUM] = {
+    ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 0), /* ADC_BOOST_OUT */
+    ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 1), /* ADC_IGN_IN */
+    ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 2), /* ADC_IGN_OUT */
+    ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 3)  /* ADC_PWR_IN */
+};
 
-/*devicetree adc channel pointers*/
-const struct adc_dt_spec adc_channel_boost_out = ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user),0);
-const struct adc_dt_spec adc_channel_ign_in = ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user),1);
-const struct adc_dt_spec adc_channel_ign_out = ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user),2);
-const struct adc_dt_spec adc_channel_pwr_in = ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user),3);
+/* Buffer for ADC sequence readings - optimized size */
+static int16_t adc_buffer[ADC_CHANNEL_NUM] __aligned(4);
 
-/*  */
-const struct adc_dt_spec chans[ADC_CHANNEL_NUM] = {adc_channel_boost_out, adc_channel_ign_in, adc_channel_ign_out, adc_channel_pwr_in};
+/* ADC sequence structs - stored in RAM for performance */
+static struct adc_sequence adc_sequences[ADC_CHANNEL_NUM];
 
-/* buffer for struct adc_sequence .buffer field */
-int16_t sequence_buff[ADC_CHANNEL_NUM] = {0};
+/* ADC initialization status */
+static bool adc_initialized = false;
 
-/* adc_sequence structs array */
-struct adc_sequence sequence[ADC_CHANNEL_NUM];
-
-extern terminal_info_t terminal_info;
-
-int adc_init()
+int adc_init(void)
 {
     int err;
 
-    /* check if device is ready */
-    for (size_t i=0; i < ADC_CHANNEL_NUM; i++) {
-        if(!adc_is_ready_dt(&chans[i])) {
-            LOG_ERR("ADC controller devivce %s not ready", chans[i].dev->name);
+    if (adc_initialized) {
+        return 0; /* Already initialized */
+    }
+
+    /* Check if all ADC devices are ready */
+    for (size_t i = 0; i < ADC_CHANNEL_NUM; i++) {
+        if (!adc_is_ready_dt(&adc_channels[i])) {
+            LOG_ERR("ADC controller device %s not ready", adc_channels[i].dev->name);
             return -1;
         }
     }
 
-    /* setup channels */
-    for (size_t i=0; i < ADC_CHANNEL_NUM; i++) {
-        err = adc_channel_setup_dt(&chans[i]);
-        if (err == -ENOTSUP) {
-            LOG_ERR("adc_channel_setup_dt() err:%d", err);
-        }
-        else if (err < 0) {
-            LOG_ERR("Could not setup channel #%d (%d)", i, err);
+    /* Setup all ADC channels */
+    for (size_t i = 0; i < ADC_CHANNEL_NUM; i++) {
+        err = adc_channel_setup_dt(&adc_channels[i]);
+        if (err < 0) {
+            LOG_ERR("Could not setup channel #%zu (%d)", i, err);
             return -2;
         }
     }
 
-    /* Initialize ADC sequence */
-    for (size_t i=0; i < ADC_CHANNEL_NUM; i++) {
-        sequence[i].buffer = &sequence_buff[i];
-        sequence[i].buffer_size = sizeof(sequence_buff[i]);
+    /* Initialize ADC sequences */
+    for (size_t i = 0; i < ADC_CHANNEL_NUM; i++) {
+        adc_sequences[i].buffer = &adc_buffer[i];
+        adc_sequences[i].buffer_size = sizeof(adc_buffer[i]);
 
-        err = adc_sequence_init_dt(&chans[i], &sequence[i]);
+        err = adc_sequence_init_dt(&adc_channels[i], &adc_sequences[i]);
         if (err < 0) {
-            LOG_ERR("Could not initalize sequnce");
+            LOG_ERR("Could not initialize sequence for channel #%zu", i);
             return -3;
         }
     }
 
+    adc_initialized = true;
+    LOG_INF("ADC initialized successfully");
     return 0;
 }
 
-int read_from_channel(enum adc_channel ch)
+bool adc_channel_valid(adc_channel_t ch)
+{
+    return (ch < ADC_CHANNEL_COUNT);
+}
+
+int read_from_channel(adc_channel_t ch)
 {
     int err;
     int32_t val_mv;
 
-    err = adc_read(chans[ch].dev, &sequence[ch]);
-    if (err < 0) {
-        LOG_ERR("Could not read (%d)", err);
+    if (!adc_initialized) {
+        LOG_ERR("ADC not initialized");
         return -1;
     }
 
-    val_mv = (int32_t)sequence_buff[ch];
-    LOG_INF("ADC device_name: %s, channel %d: Raw_reading: %d", chans[ch].dev->name, chans[ch].channel_id, val_mv);    
+    if (!adc_channel_valid(ch)) {
+        LOG_ERR("Invalid ADC channel: %d", ch);
+        return -2;
+    }
+
+    err = adc_read(adc_channels[ch].dev, &adc_sequences[ch]);
+    if (err < 0) {
+        LOG_ERR("Could not read channel %d (%d)", ch, err);
+        return -3;
+    }
+
+    val_mv = (int32_t)adc_buffer[ch];
 
     /* Convert raw value to mV */
-    err = adc_raw_to_millivolts_dt(&chans[ch], &val_mv);
+    err = adc_raw_to_millivolts_dt(&adc_channels[ch], &val_mv);
     if (err < 0) {
-        LOG_WRN("(value in mV not available)\n");
-        return -2;
-    } else {
-        LOG_INF("mV = %d", val_mv);
+        LOG_WRN("Raw to mV conversion failed for channel %d", ch);
+        return -4;
+    }
+
+    /* Validate voltage range */
+    if (val_mv < ADC_MIN_MV || val_mv > ADC_MAX_MV) {
+        LOG_WRN("ADC reading out of range: %d mV", val_mv);
     }
 
     return val_mv;
 }
-
-// /* Thread entry: periodically read all four channels one by one and store results. */
-// int adc_task_entry(void *p1, void *p2, void *p3)
-// {
-//     ARG_UNUSED(p1); ARG_UNUSED(p2); ARG_UNUSED(p3);
-
-//     if (adc_init() != 0) {
-//         LOG_ERR("ADC init failed, aborting thread");
-//         return -1; /* Thread exits if init fails. */
-//     }
-
-//     while (true) {
-//         int32_t mv = 0;
-
-//         for (size_t i=0; i < ADC_CHANNEL_NUM; i++) {
-//             mv = read_from_channel(i);
-//             if (mv < 0) {
-//                 LOG_ERR("Couldn't read from ADC");
-//             } else {
-//                 // set variables in terminal_info
-//                 switch (i)
-//                 {
-//                     case ADC_BOOST_OUT:
-//                         terminal_info.internal_batt_voltage = (int16_t)mv;
-//                         break;
-
-//                     case ADC_IGN_IN:
-//                         terminal_info.ingnition_in_voltag = (int16_t)mv;
-//                         break;
-
-//                     case ADC_IGN_OUT:
-//                         terminal_info.ignition_out_voltage = (int16_t)mv;
-//                         break;
-
-//                     case ADC_PWR_IN:
-//                         terminal_info.power_in_voltag = (int16_t)mv;
-//                         break;
-//                 }
-//             }
-//         }
-//         k_msleep(ADC_TASK_DATA_UPDATE_MS);
-//     }
-// }
-
-// /* Define the thread statically; start immediately (delay 0) */
-// K_THREAD_DEFINE(adc_task_tid,
-//                 1024,                 /* stack size; tune per app */
-//                 adc_task_entry,
-//                 NULL, NULL, NULL,     /* no args */
-//                 5,                    /* priority: lower number = higher prio */
-//                 0,                    /* options */
-//                 0);                   /* start immediately (no delay) */

@@ -8,14 +8,14 @@ typedef struct {
     uint8_t macid[MAC_LEN];
     uint8_t whitelisted_imei[IMEI_LEN];
     uint8_t rssi_val;
-    uint8_t mode; // Add mode field to track device mode (MANUAL, AUTOMATIC, SERVICE)
+    uint8_t mode; // Device mode (MANUAL, AUTOMATIC, SERVICE)
     uint8_t ignition_status;
     uint8_t siron_status;
     uint8_t relay_status;
-    uint16_t power_in_voltag;
-    uint16_t ingnition_in_voltag;
-    uint16_t ignition_out_voltage;
-    uint16_t internal_batt_voltage;
-} terminal_info_t;
+    uint16_t power_in_voltage;      // ADC_PWR_IN
+    uint16_t ign_in_voltage;        // ADC_IGN_IN  
+    uint16_t ign_out_voltage;       // ADC_IGN_OUT
+    uint16_t boost_out_voltage;     // ADC_BOOST_OUT
+} terminal_info_t;  // Removed packed attribute to prevent unaligned access
 
 extern terminal_info_t terminal_info;

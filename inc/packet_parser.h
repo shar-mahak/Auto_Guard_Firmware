@@ -29,7 +29,7 @@ extern "C" {
  *
  * Note: The caller is responsible for freeing the memory pointed to by *response_packet when no longer needed.
  */
-static void handle_status_packet(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len);
+//static void handle_status_packet(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len);
 
 
 /**
@@ -55,7 +55,7 @@ static void handle_status_packet(const uint8_t *data, uint16_t data_len, uint8_t
  * - Command string length limits are enforced (1 to 49 bytes).
  * - Constants like `OFFSET_CMD_STRING` must be defined with the correct offsets.
  */
-static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len);
+//static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len);
 
 /**
  * @brief Parse incoming packet data and generate response packet if necessary.

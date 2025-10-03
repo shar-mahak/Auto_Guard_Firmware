@@ -9,5 +9,7 @@ typedef struct {
     uint8_t ble_connected;
     uint8_t charger_connected;
     uint8_t ignition_status;
-    // ... other fields
-} peripheral_info_t;
+} peripheral_info_t;  // Removed packed attribute to prevent unaligned access
+
+// Global instance declaration
+extern peripheral_info_t peripheral_info;
