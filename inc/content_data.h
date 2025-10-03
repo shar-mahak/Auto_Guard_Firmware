@@ -25,3 +25,6 @@ extern const uint8_t content_r_CNA_power[CONTENT_R_LEN];
 extern const uint8_t content_r_imei_ok[CONTENT_R_LEN];
 extern const uint8_t content_r_imei_error[CONTENT_R_LEN];
 extern const uint8_t content_r_INFOLOG[4];
+extern const uint8_t content_r_MODE_0_ON[CONTENT_R_LEN];
+extern const uint8_t content_r_MODE_1_ON[CONTENT_R_LEN];
+extern const uint8_t content_r_MODE_2_ON[CONTENT_R_LEN];
