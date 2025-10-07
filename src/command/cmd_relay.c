@@ -2,6 +2,7 @@
 #include <zephyr/drivers/gpio.h>
 #include <stdbool.h> // For bool type
 #include <string.h>
+#include <zephyr/kernel.h> // For k_msleep
 
 #include "command/cmd_relay.h"
 #include "mode_manager.h"
@@ -10,7 +11,8 @@
 #include "content_data.h"
 #include "utils.h"
 #include "storage.h" // For saving relay state
-
+#include "pwm.h"
+#include "adc.h"
 
 #define RELAY_STATUS_OFF 0
 #define RELAY_STATUS_ON  1
@@ -22,6 +24,8 @@ LOG_MODULE_REGISTER(cmd_relay, LOG_LEVEL_INF);
 // This requires a devicetree alias named 'relay'.
 // e.g., in app.overlay: &aliases { relay = &relay_node; };
 static const struct gpio_dt_spec relay = GPIO_DT_SPEC_GET(DT_ALIAS(relay), gpios);
+static const struct gpio_dt_spec boost_enable = GPIO_DT_SPEC_GET(DT_ALIAS(boostenable), gpios);
+static const struct gpio_dt_spec scr_realy = GPIO_DT_SPEC_GET(DT_ALIAS(scr), gpios);
 
 // --- Extern declarations ---
 extern terminal_info_t terminal_info;
@@ -84,17 +88,44 @@ bool relay_trigger_with_speed_check(void)
 
 void relay_turn_on(void)
 {
-    if (!device_is_ready(relay.port)) {
-        LOG_ERR("Relay device not ready");
-        return;
+    int err;
+    uint8_t dutyCycle = 5; // Initial duty cucle of 5%
+
+    if (!device_is_ready(scr_realy.port)) {
+        LOG_ERR("scr_realy device not ready.");
+        return ;
+    }
+    if(!device_is_ready(boost_enable.port)) {
+        LOG_ERR("boost_enable device not ready.");
+        return ;
     }
 
-    int err = gpio_pin_set_dt(&relay, 1);
-    if (err) {
-        LOG_ERR("Failed to set relay GPIO: %d", err);
-        return;
+    err = set_pwm_dutycycle(dutyCycle);
+    if(err) {
+        LOG_ERR("error: set_pwm_dutycycle");
+        return ;
     }
 
+    gpio_pin_set_dt(&boost_enable, 0); // Low on boost_enable
+    
+    do
+    {
+        int32_t boost_out_mv = read_from_channel(ADC_BOOST_OUT);
+        int32_t ign_out_mv = read_from_channel(ADC_IGN_OUT);
+
+        if (boost_out_mv >= 15 + ign_out_mv) {
+            gpio_pin_set_dt(&scr_realy, 1);
+            break;
+        }
+
+        dutyCycle += 5; // Increase duty cycle 5%
+        err = set_pwm_dutycycle(dutyCycle);
+        k_msleep(10);
+
+        if(err) break;
+
+    } while (dutyCycle <= 100);
+    
     terminal_info.relay_status = RELAY_STATUS_ON;
     save_relay_state(); // Save state to storage
     LOG_INF("Relay turned ON by speed-checked trigger");

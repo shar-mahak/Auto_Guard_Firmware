@@ -1,5 +1,10 @@
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+
 /* ADC gain factor for voltage scaling */
 #define GAIN 62
 
@@ -34,9 +39,15 @@ typedef enum {
 int adc_init(void);
 
 /**
- * @brief Read ADC value from specified channel
+ * @brief Reads ADC channel for the parameter provided and returns the
+ * value in milli volts.
  * 
- * @param[in] ch one of enums from adc_channel_t
- * @return ADC value in millivolts, or negative error code
+ * @param[in] ch one of enums from enum edc_channel
  */
-int read_from_channel(adc_channel_t ch);
+int32_t read_from_channel(adc_channel_t ch);
+
+// int adc_task_entry(void *p1, void *p2, void *p3);
+
+#ifdef __cplusplus
+}
+#endif

@@ -18,6 +18,17 @@ bool relay_trigger_with_speed_check(void);
 
 /**
  * @brief Turns ON the GPIO designated for realy pin.
+ * 
+ * Operation steps:
+ * 1) Verify required GPIO devices (scr_realy, boost_enable) are ready.
+ * 2) Initialize PWM at a low duty cycle (e.g., 5%).
+ * 3) Assert boost_enable low to allow boost stage control.
+ * 4) Loop:
+ *    - Read boost and ignition voltages via ADC.
+ *    - If boost >= ign + margin, set SCR relay and exit.
+ *    - Otherwise increase duty by 5%, apply via PWM, wait to settle.
+ *    - Stop once duty reaches 100% or on error.
+ * 5) Save and log relay status.
  */
 void relay_turn_on(void);
 

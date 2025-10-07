@@ -18,6 +18,7 @@
 #include "terminal_info.h"
 #include "mode_manager.h"
 #include "adc.h"
+#include "pwm.h"
 #include "auto_relay_manager.h"
 #include "peripheral_info.h"
 
@@ -198,6 +199,8 @@ int main(void)
         LOG_ERR("Error initializing ADC");
         return err;
     }
+
+    err = pwm_init();
 
     err = dk_leds_init();
     if (err) {

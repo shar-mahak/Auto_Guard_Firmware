@@ -71,7 +71,7 @@ bool adc_channel_valid(adc_channel_t ch)
     return (ch < ADC_CHANNEL_COUNT);
 }
 
-int read_from_channel(adc_channel_t ch)
+int32_t read_from_channel(adc_channel_t ch)
 {
     int err;
     int32_t val_mv;
