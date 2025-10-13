@@ -6,6 +6,7 @@
 #include "gatt_svc.h"
 #include "packet_parser.h"
 #include "terminal_info.h"
+#include "peripheral_info.h"
 
 LOG_MODULE_REGISTER(gatt_svc, LOG_LEVEL_DBG);
 
@@ -109,6 +110,12 @@ static ssize_t cmd_data_write_cb(struct bt_conn *conn,
                                  uint16_t offset, uint8_t flags)
 {
     LOG_INF("cmd_data_write_cb: len=%d", len);
+
+    // Check if device is authenticated before processing commands
+    if (peripheral_info.ble_connected == 0) {
+        LOG_WRN("Command write rejected - device not authenticated");
+        return BT_GATT_ERR(BT_ATT_ERR_AUTHENTICATION);
+    }
 
     // Directly process the received command data buffer
     uint8_t *response_packet = NULL;

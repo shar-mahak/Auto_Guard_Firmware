@@ -7,7 +7,7 @@
 #include "command/cmd_siron.h"
 #include "command/cmd_maintenance.h"
 #include "command/cmd_protect.h"
-#include "command/cmd_imei.h"
+#include "command/cmd_mac.h"
 #include "command/cmd_modex.h"
 // Add other handler headers as needed
 
@@ -22,7 +22,8 @@ static const command_entry_t command_table[] = {
     { "MAINTENANCEOFF",handle_maintenance_disable },
     { "PROTECTON",     handle_protect_enable },
     { "PROTECTOFF",    handle_protect_disable },
-    { "GETIMEI",       handle_get_imei },
+    { "SETMAC",        handle_set_mac },
+    { "GETMAC",        handle_get_mac },
     { "MODE_0",        handle_mode0},
     { "MODE_1",        handle_mode1},
     { "MODE_2",        handle_mode2},

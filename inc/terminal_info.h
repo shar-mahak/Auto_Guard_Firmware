@@ -6,7 +6,7 @@
 
 typedef struct {
     uint8_t macid[MAC_LEN];
-    uint8_t whitelisted_imei[IMEI_LEN];
+    uint8_t whitelisted_mac[MAC_LEN];
     uint8_t rssi_val;
     uint8_t mode; // Device mode (MANUAL, AUTOMATIC, SERVICE)
     uint8_t ignition_status;
@@ -16,6 +16,7 @@ typedef struct {
     uint16_t ign_in_voltage;        // ADC_IGN_IN  
     uint16_t ign_out_voltage;       // ADC_IGN_OUT
     uint16_t boost_out_voltage;     // ADC_BOOST_OUT
-} terminal_info_t;  // Removed packed attribute to prevent unaligned access
+    uint32_t save_counter;          // Debug: Track how many times this was saved
+} __attribute__((packed)) terminal_info_t;
 
 extern terminal_info_t terminal_info;

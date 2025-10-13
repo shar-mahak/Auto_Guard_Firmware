@@ -40,6 +40,11 @@ void mode_manager_set_mode(device_mode_t new_mode)
     terminal_info.mode = new_mode;
 
     // Save the entire settings struct to persist the change.
+    LOG_INF("Saving mode change - MAC before save: %02X:%02X:%02X:%02X:%02X:%02X",
+            terminal_info.whitelisted_mac[0], terminal_info.whitelisted_mac[1], 
+            terminal_info.whitelisted_mac[2], terminal_info.whitelisted_mac[3], 
+            terminal_info.whitelisted_mac[4], terminal_info.whitelisted_mac[5]);
+    
     int err = storage_save_terminal_info(&terminal_info);
     if (err) {
         LOG_ERR("Failed to save terminal info to storage: %d", err);

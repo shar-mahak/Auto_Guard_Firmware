@@ -8,6 +8,7 @@
 
 #include <zephyr/logging/log.h>
 #include <string.h>                 // for memcpy, strncmp
+#include <stdint.h>                 // for uintptr_t
 
 // --- Protocol Constants ---
 #define HEADER_BYTE         0x78
@@ -27,6 +28,7 @@
 #define OFFSET_PACKET_TYPE  2
 #define OFFSET_PAYLOAD_LEN  3
 #define OFFSET_IMEI         4
+#define OFFSET_MAC          4
 #define OFFSET_STATUS       12
 #define OFFSET_SPEED        13
 #define OFFSET_CMD_STRING   12
@@ -81,26 +83,40 @@ static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_
         return;
     }
 
-    // Command string length: total_len - header(4) - imei(8) - crc(2) - stop(2) = total_len - 16
-    int command_str_len = data_len - 16;
+    // Extract payload length from packet
+    uint8_t packet_payload_len = data[OFFSET_PAYLOAD_LEN];
+    
+    // Command string length: payload_len - imei(8) = payload_len - 8
+    int command_str_len = packet_payload_len - 8;
     if (command_str_len <= 0 || command_str_len >= 50) {
         LOG_WRN("Invalid command string length: %d", command_str_len);
         return;
     }
 
+    // Ensure we don't read beyond the data buffer
+    if (OFFSET_CMD_STRING + command_str_len > data_len) {
+        LOG_WRN("Command string would read beyond buffer: offset=%d, len=%d, total=%d", 
+                OFFSET_CMD_STRING, command_str_len, data_len);
+        return;
+    }
+    
+    LOG_INF("Packet payload length: %d, Command string length: %d", packet_payload_len, command_str_len);
+
     char command_str[50] = {0};
     memcpy(command_str, &data[OFFSET_CMD_STRING], command_str_len);
-    LOG_INF("Received command: %s", command_str);
+    LOG_INF("Received command: %s (length: %d)", command_str, command_str_len);
+    LOG_INF("Raw command bytes: ");
+    for (int i = 0; i < command_str_len; i++) {
+        LOG_INF("  [%d]: 0x%02X ('%c')", i, command_str[i], command_str[i]);
+    }
 
     uint8_t cmd_response_len = 0;
     uint8_t *cmd_response_content;
     
-    // Special handling for SETIMEI command - pass IMEI data from packet
-    if (strncmp(command_str, "SETIMEI", 7) == 0) {
-        cmd_response_content = process_cmd_with_imei(command_str, &data[OFFSET_IMEI], &cmd_response_len);
-    } else {
-        cmd_response_content = process_cmd(command_str, &cmd_response_len);
-    }
+    // Process command using standard handler
+    LOG_INF("About to process command: %s", command_str);
+    cmd_response_content = process_cmd(command_str, &cmd_response_len);
+    LOG_INF("Command processed, response length: %d", cmd_response_len);
 
     *response_packet = get_response_packet(PACKET_TYPE_COMMAND, cmd_response_content, cmd_response_len, response_packet_len);
 }
@@ -129,13 +145,25 @@ void packet_parser(const uint8_t *data, uint16_t data_len, uint8_t **response_pa
         return;
     }
 
+    // Ensure data pointer is not null and has reasonable alignment
+    if ((uintptr_t)data & 0x1) {
+        LOG_WRN("Data pointer is not properly aligned: %p", data);
+        return;
+    }
+    
+    // Additional safety check - ensure we can safely access the first few bytes
+    if (data_len < 4) {
+        LOG_WRN("Data length too short for header validation: %d", data_len);
+        return;
+    }
+
     if (data_len > 512) {  // Reasonable upper limit
         LOG_WRN("Data length too large: %d", data_len);
         return;
     }
 
-    // Fast header validation using 16-bit comparison
-    if (*((uint16_t*)data) != HEADER_MASK) {
+    // Header validation using byte-by-byte comparison (safe for unaligned access)
+    if (data[0] != 0x78 || data[1] != 0x78) {
         LOG_WRN("Invalid packet header: 0x%02X 0x%02X", data[0], data[1]);
         return;
     }

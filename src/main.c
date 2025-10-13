@@ -4,16 +4,15 @@
 #include <zephyr/bluetooth/gap.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/uuid.h>
-// Authentication functions are included in the main bluetooth header
 #include <zephyr/settings/settings.h>
 #include <dk_buttons_and_leds.h>
 #include <zephyr/bluetooth/gatt.h>
-#include <string.h> // For memset
+#include <string.h>
+#include <stdio.h>
 
 #include "command/cmd_siron.h"
-#include "command/cmd_imei.h"
+#include "command/cmd_mac.h"
 #include "command/cmd_relay.h"
-#include "command/cmd_siron.h"
 #include "gatt_svc.h"
 #include "storage.h"
 #include "terminal_info.h"
@@ -22,17 +21,16 @@
 #include "pwm.h"
 #include "auto_relay_manager.h"
 #include "peripheral_info.h"
-#include "whitelist.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
 // === CONFIG ===
-#define DEVICE_NAME             CONFIG_BT_DEVICE_NAME
-#define DEVICE_NAME_LEN         (sizeof(DEVICE_NAME) - 1)
+static char device_name[32];
+#define DEVICE_NAME_LEN         (strlen(device_name))
 
 #define RUN_STATUS_LED          DK_LED1
 #define CON_STATUS_LED          DK_LED2
-#define RUN_LED_BLINK_INTERVAL  2000  // Increased for power saving
+#define RUN_LED_BLINK_INTERVAL  2000
 
 #define STACKSIZE               1024
 #define PRIORITY                7
@@ -40,7 +38,7 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 // === BLE ===
 static struct bt_conn *default_conn;
 
-// Advertising parameters (fast advertising, connectable)
+// Advertising parameters
 static const struct bt_le_adv_param *adv_param = BT_LE_ADV_PARAM(
     BT_LE_ADV_OPT_CONNECTABLE | BT_LE_ADV_OPT_USE_IDENTITY,
     BT_GAP_ADV_FAST_INT_MIN_2,
@@ -49,16 +47,9 @@ static const struct bt_le_adv_param *adv_param = BT_LE_ADV_PARAM(
 );
 
 // Advertising data: flags + device name
-static const struct bt_data ad[] = {
+static struct bt_data ad[] = {
     BT_DATA_BYTES(BT_DATA_FLAGS, BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR),
-    BT_DATA(BT_DATA_NAME_COMPLETE, DEVICE_NAME, DEVICE_NAME_LEN),
-};
-
-// Scan response data: custom UUID
-static const struct bt_data sd[] = {
-    BT_DATA_BYTES(BT_DATA_UUID128_ALL,
-        0x10, 0xA1, 0x58, 0x4D, 0x67, 0x19, 0x1E, 0xB1,
-        0xF8, 0x42, 0x22, 0x13, 0x11, 0xD0, 0x15, 0x23), // UUID = 2315D011-1322-42F8-B1E1-19674D58A110
+    BT_DATA(BT_DATA_NAME_COMPLETE, device_name, 0),
 };
 
 // === BLE MTU Exchange ===
@@ -79,140 +70,183 @@ static void connected(struct bt_conn *conn, uint8_t err) {
         return;
     }
 
-    // Print the MAC address of the connecting device
     char addr[BT_ADDR_LE_STR_LEN];
     bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
-    LOG_INF("Device connected with MAC address: %s", addr);
-
     LOG_INF("Connected, requesting security and MTU exchange...");
 
-    // Enforce security level 2 (encryption and authentication)
-    int rc = bt_conn_set_security(conn, BT_SECURITY_L2);
-    if (rc) {
-        LOG_ERR("Failed to set security level: %d", rc);
+    // Check if this is a whitelisted device
+    bool is_whitelisted = is_mac_whitelisted(bt_conn_get_dst(conn));
+    
+    if (is_whitelisted) {
+        LOG_INF("*** WHITELISTED DEVICE - bypassing authentication ***");
+        // For whitelisted devices, only set L1 security (no authentication required)
+        int rc = bt_conn_set_security(conn, BT_SECURITY_L1);
+        if (rc) {
+            LOG_ERR("Failed to set security level L1 for whitelisted device: %d", rc);
+        } else {
+            LOG_INF("Security level L1 set successfully for whitelisted device");
+        }
+        
+        // Immediately enable GATT operations for whitelisted devices
+        LOG_INF("*** WHITELISTED DEVICE - immediately enabling GATT operations ***");
+        peripheral_info.ble_connected = 1;
+        auto_relay_notify_ble_status(true);
+        LOG_INF("*** GATT operations enabled - peripheral_info.ble_connected = %d ***", peripheral_info.ble_connected);
     } else {
-        LOG_INF("Security level set to L2 (encryption + authentication)");
+        LOG_INF("*** NON-WHITELISTED DEVICE - requiring authentication ***");
+        // For non-whitelisted devices, set L2 security (authentication required)
+        int rc = bt_conn_set_security(conn, BT_SECURITY_L2);
+        if (rc) {
+            LOG_ERR("Failed to set security level L2: %d", rc);
+        } else {
+            LOG_INF("Security level L2 set successfully - authentication required");
+        }
     }
 
     mtu_params.func = mtu_exchange_func;
-
-    rc = bt_gatt_exchange_mtu(conn, &mtu_params);
+    int rc = bt_gatt_exchange_mtu(conn, &mtu_params);
     if (rc) {
         LOG_ERR("MTU exchange request failed: %d", rc);
     }
 
-    // Save connection reference for further use (e.g., notifications)
     default_conn = bt_conn_ref(conn);
-
-    // Update BLE connection status
-    peripheral_info.ble_connected = 1;
-    auto_relay_notify_ble_status(true);
-
-    // Turn on connection status LED
+    
+    // Only set ble_connected to 0 for non-whitelisted devices
+    if (!is_whitelisted) {
+        peripheral_info.ble_connected = 0;
+        auto_relay_notify_ble_status(false);
+    }
+    
     dk_set_led_on(CON_STATUS_LED);
 }
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)
 {
-    // Print the MAC address of the disconnecting device
     char addr[BT_ADDR_LE_STR_LEN];
     bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
-    LOG_INF("Device disconnected - MAC address: %s (reason %u)", addr, reason);
+    LOG_INF("Disconnected: %s (reason 0x%02x)", addr, reason);
 
     if (default_conn) {
         bt_conn_unref(default_conn);
         default_conn = NULL;
     }
 
-    // Update BLE connection status
     peripheral_info.ble_connected = 0;
     auto_relay_notify_ble_status(false);
-
     dk_set_led_off(CON_STATUS_LED);
+}
+
+static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_security_err err)
+{
+    char addr[BT_ADDR_LE_STR_LEN];
+    bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
+    
+    // Check if this is a whitelisted device first
+    bool is_whitelisted = is_mac_whitelisted(bt_conn_get_dst(conn));
+    
+    if (err) {
+        LOG_ERR("Security failed: %s level %u err %u", addr, level, err);
+        
+        if (is_whitelisted) {
+            LOG_INF("*** WHITELISTED DEVICE - enabling GATT operations despite security error ***");
+            peripheral_info.ble_connected = 1;
+            auto_relay_notify_ble_status(true);
+            LOG_INF("*** GATT operations enabled in security_changed - peripheral_info.ble_connected = %d ***", peripheral_info.ble_connected);
+        } else {
+            peripheral_info.ble_connected = 0;
+            auto_relay_notify_ble_status(false);
+        }
+        return;
+    }
+    
+    LOG_INF("Security changed: %s level %u", addr, level);
+    
+    if (level >= BT_SECURITY_L3) {
+        LOG_INF("Authentication successful - enabling GATT operations");
+        peripheral_info.ble_connected = 1;
+        auto_relay_notify_ble_status(true);
+    } else if (is_whitelisted && level >= BT_SECURITY_L1) {
+        LOG_INF("Whitelisted device with L1 security - enabling GATT operations");
+        peripheral_info.ble_connected = 1;
+        auto_relay_notify_ble_status(true);
+    } else {
+        LOG_WRN("Insufficient security level %u - GATT operations disabled", level);
+        peripheral_info.ble_connected = 0;
+        auto_relay_notify_ble_status(false);
+    }
 }
 
 static struct bt_conn_cb conn_callbacks = {
     .connected = connected,
     .disconnected = disconnected,
+    .security_changed = security_changed,
 };
 
 // === BLUETOOTH AUTHENTICATION CALLBACKS ===
-
-// Function to check if a MAC address is whitelisted
-static bool is_mac_whitelisted(const bt_addr_le_t *addr)
-{
-    // Convert bt_addr_le_t to uint8_t array for comparison
-    uint8_t mac_bytes[6];
-    
-    // Handle different address types
-    if (addr->type == BT_ADDR_LE_PUBLIC) {
-        // For public addresses, use the address directly
-        memcpy(mac_bytes, addr->a.val, 6);
-    } else if (addr->type == BT_ADDR_LE_RANDOM) {
-        // For random addresses, we might need to resolve to identity
-        // For now, we'll use the random address as-is
-        memcpy(mac_bytes, addr->a.val, 6);
-    } else {
-        LOG_WRN("Unknown address type: %d", addr->type);
-        return false;
-    }
-    
-    // Check if the MAC matches the whitelisted MAC
-    bool is_whitelisted = (memcmp(mac_bytes, terminal_info.macid, 6) == 0);
-    
-    if (is_whitelisted) {
-        char addr_str[BT_ADDR_LE_STR_LEN];
-        bt_addr_le_to_str(addr, addr_str, sizeof(addr_str));
-        LOG_INF("MAC address %s is WHITELISTED - bypassing authentication", addr_str);
-    }
-    
-    return is_whitelisted;
-}
 static void auth_passkey_display(struct bt_conn *conn, unsigned int passkey)
 {
     char addr[BT_ADDR_LE_STR_LEN];
     bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
     
-    // Check if device is whitelisted
-    if (is_mac_whitelisted(bt_conn_get_dst(conn))) {
-        LOG_INF("Whitelisted device %s - bypassing passkey display", addr);
-        // For whitelisted devices, we can auto-confirm the pairing
-        // This will bypass the passkey entry requirement
-        bt_conn_auth_pairing_confirm(conn);
-        return;
-    }
+    // Check if this is a whitelisted device
+    bool is_whitelisted = is_mac_whitelisted(bt_conn_get_dst(conn));
     
-    LOG_INF("Passkey for %s: %06u", addr, passkey);
-    LOG_INF("Please enter this passkey in the app to complete pairing");
+    if (is_whitelisted) {
+        LOG_INF("*** WHITELISTED DEVICE: %s - authentication should be bypassed ***", addr);
+        LOG_INF("Whitelisted device %s attempting authentication with passkey: %06u", addr, passkey);
+        LOG_INF("Note: Whitelisted devices should connect without authentication");
+    } else {
+        LOG_INF("Non-whitelisted device %s connecting with passkey: %06u", addr, passkey);
+    }
 }
-// Removed auth_passkey_entry callback to set I/O capability to DISPLAY_ONLY
-// This forces the app to handle passkey entry instead of the device
-
-// Removed auth_passkey_confirm callback to allow passkey entry on app
-// The passkey_confirm callback was preventing the app from showing passkey input
 
 static void auth_cancel(struct bt_conn *conn)
 {
-	char addr[BT_ADDR_LE_STR_LEN];
-	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
-	LOG_INF("Pairing cancelled: %s\n", addr);
+    char addr[BT_ADDR_LE_STR_LEN];
+    bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
+    LOG_INF("Pairing cancelled: %s", addr);
 }
 
-// Removed auth_pairing_confirm callback to allow passkey entry on app
-// The pairing_confirm callback was preventing the app from showing passkey input
-
-// I/O Capability: DISPLAY_ONLY (no input capability)
-// This forces the app to handle passkey entry
 static struct bt_conn_auth_cb auth_cb = {
-    .passkey_display = auth_passkey_display,    // Device HAS display
-    // NO passkey_entry - Device has NO input capability
-    // NO passkey_confirm - This prevents passkey entry on app
+    .passkey_display = auth_passkey_display,
     .cancel = auth_cancel,
-    // NO pairing_confirm - This prevents passkey entry on app
 };
 
 // Define the global terminal_info struct instance
 extern terminal_info_t terminal_info;
+
+// === Dynamic Device Name Functions ===
+static void create_dynamic_device_name(void)
+{
+    bt_addr_le_t addr;
+    size_t count = 1;
+    
+    bt_id_get(&addr, &count);
+    if (count == 0) {
+        LOG_ERR("Failed to get device MAC address, using default name");
+        strcpy(device_name, "weye_ag3.0_0000");
+    } else {
+        LOG_INF("Device MAC address: %02x:%02x:%02x:%02x:%02x:%02x", 
+                addr.a.val[5], addr.a.val[4], addr.a.val[3],
+                addr.a.val[2], addr.a.val[1], addr.a.val[0]);
+        
+        int name_len = snprintf(device_name, sizeof(device_name), "weye_ag3.0_%02x%02x", 
+                               addr.a.val[1], addr.a.val[0]);
+        
+        if (name_len <= 0 || name_len >= sizeof(device_name)) {
+            LOG_ERR("Failed to create device name, using default");
+            strcpy(device_name, "weye_ag3.0_0000");
+        }
+    }
+    
+    // Update the advertising data with the device name
+    if (ARRAY_SIZE(ad) > 1) {
+        ad[1].data_len = strlen(device_name);
+        ad[1].data = (const uint8_t *)device_name;
+    }
+    
+    LOG_INF("Device name set: %s (length: %d)", device_name, strlen(device_name));
+}
 
 // === Main ===
 int main(void)
@@ -231,41 +265,50 @@ int main(void)
     // Load settings from flash
     err = storage_load_terminal_info(&terminal_info);
     if (err == -ENOENT) {
-        // Settings not found (first boot), so initialize with defaults.
+        // Settings not found (first boot), initialize with defaults
         LOG_WRN("Settings not found. Initializing with default values.");
-        
-        // Initialize all fields with default values
         memset(&terminal_info, 0, sizeof(terminal_info_t));
         terminal_info.mode = (uint8_t)MODE_AUTOMATIC;
-        terminal_info.relay_status = 0; // OFF
-        terminal_info.siron_status = 0; // OFF
-        terminal_info.boost_out_voltage = 0; // Not connected
-        terminal_info.power_in_voltage = 0; // Not connected
-        terminal_info.ign_in_voltage = 0; // Not connected
-        terminal_info.ign_out_voltage = 0; // Not connected
-        terminal_info.ignition_status = 0; // OFF
-        terminal_info.rssi_val = 0; // No signal
+        terminal_info.relay_status = 0;
+        terminal_info.siron_status = 0;
+        terminal_info.boost_out_voltage = 0;
+        terminal_info.power_in_voltage = 0;
+        terminal_info.ign_in_voltage = 0;
+        terminal_info.ign_out_voltage = 0;
+        terminal_info.ignition_status = 0;
+        terminal_info.rssi_val = 0;
+        terminal_info.save_counter = 0;
         
-        // Set default MAC ID (you may want to use device's actual MAC)
-        // terminal_info.macid[0-5] = {0}; // Already zeroed by memset
-        
-        // Set default IMEI (you may want to use device's actual IMEI)
-        // terminal_info.whitelisted_imei[0-7] = {0}; // Already zeroed by memset
-
-        // Save the new default settings for the next boot.
         err = storage_save_terminal_info(&terminal_info);
         if (err) {
-             LOG_ERR("Failed to save default settings: %d", err);
+            LOG_ERR("Failed to save default settings: %d", err);
         } else {
-             LOG_INF("Default settings saved successfully");
+            LOG_INF("Default settings saved successfully");
         }
     } else if (err) {
         LOG_ERR("Failed to load terminal info: %d", err);
     } else {
         LOG_INF("Terminal info loaded successfully from storage");
+        
+        // Check if whitelisted MAC is set
+        bool mac_is_set = (terminal_info.whitelisted_mac[0] != 0 || 
+                          terminal_info.whitelisted_mac[1] != 0 || 
+                          terminal_info.whitelisted_mac[2] != 0 || 
+                          terminal_info.whitelisted_mac[3] != 0 || 
+                          terminal_info.whitelisted_mac[4] != 0 || 
+                          terminal_info.whitelisted_mac[5] != 0);
+        
+        if (mac_is_set) {
+            LOG_INF("Whitelisted MAC loaded: %02X:%02X:%02X:%02X:%02X:%02X",
+                    terminal_info.whitelisted_mac[0], terminal_info.whitelisted_mac[1], 
+                    terminal_info.whitelisted_mac[2], terminal_info.whitelisted_mac[3], 
+                    terminal_info.whitelisted_mac[4], terminal_info.whitelisted_mac[5]);
+        } else {
+            LOG_INF("No whitelisted MAC set - use SETMAC command to whitelist a device");
+        }
     }
 
-    // Now that settings are loaded, initialize the mode manager
+    // Initialize mode manager
     err = mode_manager_init();
     if (err) {
         LOG_ERR("Mode manager initialization failed: %d", err);
@@ -280,13 +323,11 @@ int main(void)
     // Restore relay state from storage
     if (terminal_info.relay_status == 1) {
         LOG_INF("Restoring relay state to ON from storage");
-        // Note: The actual GPIO control will be handled by the relay module
-        // This just ensures the state is consistent
     } else {
         LOG_INF("Relay state is OFF (from storage)");
     }
 
-    // Initialize ADC for reading into terminal info
+    // Initialize ADC
     err = adc_init();
     if(err) {
         LOG_ERR("Error initializing ADC");
@@ -294,6 +335,9 @@ int main(void)
     }
 
     err = pwm_init();
+    if (err) {
+        LOG_ERR("PWM initialization failed: %d", err);
+    }
 
     err = dk_leds_init();
     if (err) {
@@ -308,14 +352,19 @@ int main(void)
     }
     LOG_INF("Bluetooth enabled");
 
-#if IS_ENABLED(CONFIG_SETTINGS)
-    settings_load();
-#endif
+    #if IS_ENABLED(CONFIG_SETTINGS)
+    err = settings_load();
+    if (err) {
+        LOG_ERR("Settings load failed: %d", err);
+    } else {
+        LOG_INF("Settings loaded successfully");
+    }
+    #endif
 
     // Register connection callbacks
     bt_conn_cb_register(&conn_callbacks);
 
-    // Register authentication callbacks (if available)
+    // Register authentication callbacks
     #ifdef CONFIG_BT_SMP
     err = bt_conn_auth_cb_register(&auth_cb);
     if (err) {
@@ -324,7 +373,6 @@ int main(void)
     }
     LOG_INF("Authentication callbacks registered");
 
-    // Set static passkey for authentication
     err = bt_passkey_set(876563);
     if (err) {
         LOG_ERR("Failed to set static passkey (err %d)", err);
@@ -339,47 +387,40 @@ int main(void)
         return err;
     }
 
-    err = bt_le_adv_start(adv_param, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
+    // Create device name before advertising
+    create_dynamic_device_name();
+
+    err = bt_le_adv_start(adv_param, ad, ARRAY_SIZE(ad), NULL, 0);
     if (err) {
         LOG_ERR("Advertising failed (err %d)", err);
         return err;
     }
-    LOG_INF("Advertising as '%s'", DEVICE_NAME);
+    LOG_INF("Advertising as '%s'", device_name);
 
-    cmd_siron_init(); // Initialize siren GPIO
+    // Initialize command handlers
+    cmd_siron_init();
     
-    // Initialize relay GPIO and restore state
     err = cmd_relay_init();
     if (err) {
         LOG_ERR("Relay initialization failed: %d", err);
     }
     
-    // Initialize IMEI command handler
-    err = cmd_imei_init();
+    err = cmd_mac_init();
     if (err) {
-        LOG_ERR("IMEI command handler initialization failed: %d", err);
+        LOG_ERR("MAC command handler initialization failed: %d", err);
     }
 
-    // Initialize ADC
-    err = adc_init();
-    if (err) {
-        LOG_ERR("ADC initialization failed: %d", err);
-    } else {
-        LOG_INF("ADC initialized successfully");
-    }
-
-    // Main loop: Blink LED, read ADC channels, avoid busy looping with power management
+    // Main loop: Blink LED, read ADC channels, process automatic relay logic
     while (1) {
         dk_set_led(RUN_STATUS_LED, blink_state);
         blink_state = !blink_state;
 
-        // Read each ADC channel individually and update terminal info
+        // Read ADC channels and update terminal info
         int boost_voltage = read_from_channel(ADC_BOOST_OUT);
         int ign_in_voltage = read_from_channel(ADC_IGN_IN);
         int ign_out_voltage = read_from_channel(ADC_IGN_OUT);
         int pwr_in_voltage = read_from_channel(ADC_PWR_IN);
 
-        // Update terminal info with valid readings only
         if (boost_voltage >= 0) {
             terminal_info.boost_out_voltage = (uint16_t)boost_voltage;
         }
@@ -393,7 +434,7 @@ int main(void)
             terminal_info.power_in_voltage = (uint16_t)pwr_in_voltage;
         }
 
-        // Log ADC readings periodically (every 10th iteration to reduce log spam)
+        // Log ADC readings periodically (every 10th iteration)
         static int log_counter = 0;
         if (++log_counter >= 10) {
             log_counter = 0;
@@ -406,82 +447,10 @@ int main(void)
 
         // Process automatic relay logic
         auto_relay_process();
-        
-        // Check for SIM status changes
         auto_relay_check_sim_status();
 
-        // Use longer sleep interval for power saving
         k_sleep(K_MSEC(RUN_LED_BLINK_INTERVAL));
-        
-        // System will automatically enter low power mode during sleep
-        // due to CONFIG_TICKLESS_KERNEL=y and CONFIG_PM_DEVICE=y
     }
 
     return 0;
-}
-
-// Function to set whitelisted MAC address
-int set_whitelisted_mac(const uint8_t *mac_bytes)
-{
-    if (!mac_bytes) {
-        LOG_ERR("Invalid MAC address pointer");
-        return -EINVAL;
-    }
-    
-    // Copy the MAC address to terminal_info
-    memcpy(terminal_info.macid, mac_bytes, 6);
-    
-    // Save to storage
-    int err = storage_save_terminal_info(&terminal_info);
-    if (err) {
-        LOG_ERR("Failed to save whitelisted MAC: %d", err);
-        return err;
-    }
-    
-    LOG_INF("Whitelisted MAC set to: %02X:%02X:%02X:%02X:%02X:%02X",
-            mac_bytes[0], mac_bytes[1], mac_bytes[2], 
-            mac_bytes[3], mac_bytes[4], mac_bytes[5]);
-    
-    return 0;
-}
-
-// Function to get current whitelisted MAC address
-void get_whitelisted_mac(uint8_t *mac_bytes)
-{
-    if (mac_bytes) {
-        memcpy(mac_bytes, terminal_info.macid, 6);
-    }
-}
-
-// Function to check if MAC bytes are whitelisted (for external use)
-bool is_mac_whitelisted_bytes(const uint8_t *mac_bytes)
-{
-    if (!mac_bytes) {
-        return false;
-    }
-    
-    return (memcmp(mac_bytes, terminal_info.macid, 6) == 0);
-}
-
-// Helper function to set whitelisted MAC from bt_addr_le_t
-int set_whitelisted_mac_from_addr(const bt_addr_le_t *addr)
-{
-    if (!addr) {
-        LOG_ERR("Invalid address pointer");
-        return -EINVAL;
-    }
-    
-    uint8_t mac_bytes[6];
-    
-    // Handle different address types
-    if (addr->type == BT_ADDR_LE_PUBLIC) {
-        memcpy(mac_bytes, addr->a.val, 6);
-    } else if (addr->type == BT_ADDR_LE_RANDOM) {
-        memcpy(mac_bytes, addr->a.val, 6);
-    } else {
-        LOG_ERR("Unknown address type: %d", addr->type);
-        return -EINVAL;
-    }
-    
-    return set_whitelisted_mac(mac_bytes);
 }

@@ -7,9 +7,26 @@ bool is_imei_set(const uint8_t *imei) {
     if (!imei) {
         return false;
     }
-    // Optimized: check 8 bytes at once using 64-bit comparison
-    const uint64_t *imei64 = (const uint64_t *)imei;
-    return (*imei64 != 0);
+    // Safe byte-by-byte comparison to avoid unaligned access
+    for (int i = 0; i < IMEI_LEN; i++) {
+        if (imei[i] != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool is_mac_set(const uint8_t *mac) {
+    if (!mac) {
+        return false;
+    }
+    // Safe byte-by-byte comparison to avoid unaligned access
+    for (int i = 0; i < MAC_LEN; i++) {
+        if (mac[i] != 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // Swap endian of uint16_t

@@ -34,6 +34,11 @@ extern peripheral_info_t peripheral_info; // For speed
 // Helper function to save relay state to storage
 static void save_relay_state(void)
 {
+    LOG_INF("Saving relay state - MAC before save: %02X:%02X:%02X:%02X:%02X:%02X",
+            terminal_info.whitelisted_mac[0], terminal_info.whitelisted_mac[1], 
+            terminal_info.whitelisted_mac[2], terminal_info.whitelisted_mac[3], 
+            terminal_info.whitelisted_mac[4], terminal_info.whitelisted_mac[5]);
+    
     int err = storage_save_terminal_info(&terminal_info);
     if (err) {
         LOG_ERR("Failed to save relay state to storage: %d", err);

@@ -10,6 +10,7 @@ extern "C" {
 #endif
 
 bool is_imei_set(const uint8_t *imei);
+bool is_mac_set(const uint8_t *mac);
 uint16_t swap_uint16_endian(uint16_t val);
 uint16_t generate_packet_CRC_16(const uint8_t *data, uint16_t offset, uint16_t length);
 

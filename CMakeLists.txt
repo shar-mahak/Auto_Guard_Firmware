@@ -38,7 +38,7 @@ target_sources(app PRIVATE
   src/command/cmd_siron.c
   src/command/cmd_maintenance.c
   src/command/cmd_protect.c
-  src/command/cmd_imei.c
+  src/command/cmd_mac.c
   src/adc.c
   src/command/cmd_modex.c
   src/pwm.c

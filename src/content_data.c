@@ -22,8 +22,10 @@ const char *content_strings[] = {
     "CNA:BATTOFF",         // 16
     "IMEI OK",             // 17
     "IMEI ERR",            // 18
+    "MAC OK",              // 19
+    "MAC ERR",             // 20
     "MODE_M",
     "MODE_A",
     "MODE_S",
-    NULL                   // 19 - placeholder for INFOLOG
+    NULL                   // 23 - placeholder for INFOLOG
 };

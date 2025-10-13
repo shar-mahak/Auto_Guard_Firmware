@@ -1,8 +1,8 @@
 #pragma once
 
-#include "terminal_info.h" // Include the definition of the struct
+#include "terminal_info.h"
 #include <stdint.h>
-#include <stddef.h> // For size_t
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {

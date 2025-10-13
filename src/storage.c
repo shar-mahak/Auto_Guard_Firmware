@@ -1,7 +1,7 @@
 #include "storage.h"
 #include <zephyr/fs/nvs.h>
 #include <zephyr/storage/flash_map.h>
-#include <zephyr/drivers/flash.h> // <-- FIX: Add this missing header
+#include <zephyr/drivers/flash.h>
 #include <zephyr/logging/log.h>
 #include <errno.h>
 
@@ -60,9 +60,15 @@ int storage_save_terminal_info(const terminal_info_t *info)
         return -EINVAL;
     }
 
+    // Force delete first to ensure clean overwrite
+    nvs_delete(&fs, KEY_ID_TERMINAL_INFO);
+    
     int ret = nvs_write(&fs, KEY_ID_TERMINAL_INFO, info, sizeof(terminal_info_t));
     if (ret < 0) {
         LOG_ERR("NVS write failed for terminal_info: %d", ret);
+        if (ret == -ENOSPC) {
+            LOG_ERR("NVS storage is full - try clearing old data");
+        }
         return ret;
     }
 
@@ -71,7 +77,12 @@ int storage_save_terminal_info(const terminal_info_t *info)
         return -EIO;
     }
 
-    LOG_DBG("Saved terminal_info struct (%d bytes)", ret);
+    LOG_INF("Saved terminal_info struct (%d bytes) to NVS storage", ret);
+    LOG_INF("Saved MAC: %02X:%02X:%02X:%02X:%02X:%02X",
+            info->whitelisted_mac[0], info->whitelisted_mac[1], 
+            info->whitelisted_mac[2], info->whitelisted_mac[3], 
+            info->whitelisted_mac[4], info->whitelisted_mac[5]);
+    
     return 0;
 }
 
@@ -93,11 +104,44 @@ int storage_load_terminal_info(terminal_info_t *info)
         return bytes_read;
     }
 
-    if (bytes_read != sizeof(terminal_info_t)) {
+    if (bytes_read == 26) {
+        // Old format (26 bytes) - migrate to new format
+        LOG_INF("Found old format (26 bytes), migrating to new format (%zu bytes)", sizeof(terminal_info_t));
+        
+        // The old format didn't have save_counter, so initialize it to 0
+        info->save_counter = 0;
+        
+        // Save the migrated data back to storage
+        int err = storage_save_terminal_info(info);
+        if (err) {
+            LOG_ERR("Failed to save migrated terminal_info: %d", err);
+            return err;
+        }
+        
+        LOG_INF("Successfully migrated terminal_info from old format");
+    } else if (bytes_read == 32) {
+        // Old format (32 bytes) - migrate to new format
+        LOG_INF("Found old format (32 bytes), migrating to new format (%zu bytes)", sizeof(terminal_info_t));
+        
+        // The data should be compatible, just save it back in the new format
+        int err = storage_save_terminal_info(info);
+        if (err) {
+            LOG_ERR("Failed to save migrated terminal_info: %d", err);
+            return err;
+        }
+        
+        LOG_INF("Successfully migrated terminal_info from 32-byte format");
+    } else if (bytes_read != sizeof(terminal_info_t)) {
         LOG_ERR("NVS read size mismatch. Expected %zu, got %zd", sizeof(terminal_info_t), bytes_read);
         return -EINVAL;
     }
 
-    LOG_INF("Loaded terminal_info struct from storage.");
+    LOG_INF("Loaded terminal_info struct (%zd bytes) from NVS storage", bytes_read);
+    LOG_INF("Loaded MAC: %02X:%02X:%02X:%02X:%02X:%02X (save counter: %u)",
+            info->whitelisted_mac[0], info->whitelisted_mac[1], 
+            info->whitelisted_mac[2], info->whitelisted_mac[3], 
+            info->whitelisted_mac[4], info->whitelisted_mac[5],
+            info->save_counter);
+    
     return 0;
 }
