@@ -1,108 +1,145 @@
 #include <zephyr/logging/log.h>
-#include <zephyr/drivers/gpio.h>
 
 #include "command/cmd_siron.h"
-#include "mode_manager.h"
-#include "terminal_info.h"
-#include "content_data.h"
-#include "utils.h"
-
-#define SIRON_STATUS_OFF 0
-#define SIRON_STATUS_ON  1
+#include "core/terminal_info.h"
+#include "management/siren_manager.h"
+#include "management/event_notify_manager.h"
+#include "utils/content_data.h"
+#include "utils/utils.h"
 
 LOG_MODULE_REGISTER(cmd_siron, LOG_LEVEL_INF);
-
-// --- Hardware Specifics ---
-static const struct gpio_dt_spec siren = GPIO_DT_SPEC_GET(DT_ALIAS(siren), gpios);
 
 // --- Extern declarations ---
 extern terminal_info_t terminal_info;
 
-// Using generic get_content_bytes function from utils.h
+// --- Static Helper Functions ---
 
-// This function remains static as it's an internal helper
-static int init_siren_gpio(void)
+/**
+ * @brief Get appropriate response content based on device mode
+ * @param mode Current device mode
+ * @param success_content_id Content ID for successful operation
+ * @param service_denied_content_id Content ID for service mode denial
+ * @param error_content_id Content ID for error
+ * @param rsp_len Pointer to response length
+ * @return Response content bytes
+ */
+static uint8_t *get_siren_response(device_mode_t mode, 
+                                  content_id_t success_content_id,
+                                  content_id_t service_denied_content_id,
+                                  content_id_t error_content_id,
+                                  uint8_t *rsp_len)
 {
-    if (!device_is_ready(siren.port)) {
-        LOG_ERR("Siren GPIO port not ready");
-        return -ENODEV;
+    if (!rsp_len) {
+        LOG_ERR("SRN: NULL response length pointer");
+        return NULL;
     }
-    int err = gpio_pin_configure_dt(&siren, GPIO_OUTPUT_INACTIVE);
-    if (err) {
-        LOG_ERR("Failed to configure siren GPIO: %d", err);
+
+    switch (mode) {
+        case MODE_SERVICE:
+            LOG_WRN("SRN: Command denied - SERVICE mode");
+            return (uint8_t *)get_content_bytes(service_denied_content_id, rsp_len);
+
+        case MODE_MANUAL:
+        case MODE_AUTOMATIC:
+            return (uint8_t *)get_content_bytes(success_content_id, rsp_len);
+
+        default:
+            LOG_ERR("SRN: Unknown mode (%d)", mode);
+            return (uint8_t *)get_content_bytes(error_content_id, rsp_len);
     }
-    return err;
 }
 
-// Public init function to be called once at startup
-int cmd_siron_init(void)
-{
-    return init_siren_gpio();
-}
+// --- Command Handlers ---
 
-void siren_turn_on(void)
-{
-    if (!device_is_ready(siren.port)) {
-        LOG_ERR("Siren device not ready.");
-        return;
-    }
-    gpio_pin_set_dt(&siren, 1);
-    terminal_info.siron_status = SIRON_STATUS_ON;
-    LOG_INF("Siren turned ON.");
-}
-
-void siren_turn_off(void)
-{
-    if (!device_is_ready(siren.port)) {
-        LOG_ERR("Siren device not ready.");
-        return;
-    }
-    gpio_pin_set_dt(&siren, 0);
-    terminal_info.siron_status = SIRON_STATUS_OFF;
-    LOG_INF("Siren turned OFF.");
-}
-
+/**
+ * @brief Handle SRNON command
+ * @param value Unused parameter (kept for compatibility)
+ * @param rsp_len Pointer to response length
+ * @return Response content bytes
+ */
 uint8_t *handle_siren_on(int value, uint8_t *rsp_len)
 {
-    LOG_INF("Handling SRNON command");
+    LOG_INF("SRN: Processing SRNON command");
     
-    device_mode_t current_mode = mode_manager_get_mode();
-    
-    // Check mode first
-    if (current_mode == MODE_SERVICE) {
-        LOG_WRN("Command 'SRNON' denied: device is in SERVICE mode");
-        return (uint8_t *)get_content_bytes(CONTENT_ID_CNA_MAIN_ON, rsp_len);
-    }
-    
-    if (current_mode == MODE_MANUAL || current_mode == MODE_AUTOMATIC) {
-        LOG_INF("Mode is %s, executing SRNON", current_mode == MODE_MANUAL ? "MANUAL" : "AUTOMATIC");
-        siren_turn_on();
-        return (uint8_t *)get_content_bytes(CONTENT_ID_SRN_ON, rsp_len);
-    }
-    
-    LOG_ERR("Unknown device mode: %d", current_mode);
-    return (uint8_t *)get_content_bytes(CONTENT_ID_CNA_MAIN_ON, rsp_len);
-}
-
-uint8_t *handle_siren_off(int value, uint8_t *rsp_len)
-{
-    LOG_INF("Handling SRNOFF command");
-    
-    device_mode_t current_mode = mode_manager_get_mode();
+    device_mode_t current_mode = (device_mode_t)terminal_info.config.mode_settings.mode;
     
     // Check mode first
     if (current_mode == MODE_SERVICE) {
-        LOG_WRN("Command 'SRNOFF' denied: device is in SERVICE mode");
+        return get_siren_response(current_mode, CONTENT_ID_SRN_ON, 
+                                CONTENT_ID_CNA_MAIN_ON, CONTENT_ID_CNA_MAIN_ON, rsp_len);
+    }
+    
+    if (current_mode != MODE_MANUAL && current_mode != MODE_AUTOMATIC) {
+        return get_siren_response(current_mode, CONTENT_ID_SRN_ON, 
+                                CONTENT_ID_CNA_MAIN_ON, CONTENT_ID_CNA_MAIN_ON, rsp_len);
+    }
+    
+    LOG_INF("SRN: Mode is %s, executing SRNON", 
+            current_mode == MODE_MANUAL ? "MANUAL" : "AUTOMATIC");
+    
+    // Attempt to turn on siren
+    if (!siren_manager_turn_on(EVENT_SOURCE_MANUAL_COMMAND)) {
+        LOG_ERR("SRN: Failed to turn on siren");
         *rsp_len = CONTENT_R_LEN;
         return (uint8_t *)get_content_bytes(CONTENT_ID_CNA_MAIN_ON, rsp_len);
     }
     
-    if (current_mode == MODE_MANUAL || current_mode == MODE_AUTOMATIC) {
-        LOG_INF("Mode is %s, executing SRNOFF", current_mode == MODE_MANUAL ? "MANUAL" : "AUTOMATIC");
-        siren_turn_off();
-        return (uint8_t *)get_content_bytes(CONTENT_ID_SRN_OFF, rsp_len);
+    LOG_INF("SRN: Siren turned on successfully");
+    *rsp_len = CONTENT_R_LEN;
+    return (uint8_t *)get_content_bytes(CONTENT_ID_SRN_ON, rsp_len);
+}
+
+/**
+ * @brief Handle SRNOFF command
+ * @param value Unused parameter (kept for compatibility)
+ * @param rsp_len Pointer to response length
+ * @return Response content bytes
+ */
+uint8_t *handle_siren_off(int value, uint8_t *rsp_len)
+{
+    LOG_INF("SRN: Processing SRNOFF command");
+    
+    device_mode_t current_mode = (device_mode_t)terminal_info.config.mode_settings.mode;
+    
+    // Check mode first
+    if (current_mode == MODE_SERVICE) {
+        return get_siren_response(current_mode, CONTENT_ID_SRN_OFF, 
+                                CONTENT_ID_CNA_MAIN_ON, CONTENT_ID_CNA_MAIN_ON, rsp_len);
     }
     
-    LOG_ERR("Unknown device mode: %d", current_mode);
-    return (uint8_t *)get_content_bytes(CONTENT_ID_CNA_MAIN_ON, rsp_len);
+    if (current_mode != MODE_MANUAL && current_mode != MODE_AUTOMATIC) {
+        return get_siren_response(current_mode, CONTENT_ID_SRN_OFF, 
+                                CONTENT_ID_CNA_MAIN_ON, CONTENT_ID_CNA_MAIN_ON, rsp_len);
+    }
+    
+    LOG_INF("SRN: Mode is %s, executing SRNOFF", 
+            current_mode == MODE_MANUAL ? "MANUAL" : "AUTOMATIC");
+    
+    // Turn off siren
+    siren_manager_turn_off();
+    
+    LOG_INF("SRN: Siren turned off successfully");
+    *rsp_len = CONTENT_R_LEN;
+    return (uint8_t *)get_content_bytes(CONTENT_ID_SRN_OFF, rsp_len);
+}
+
+// --- Initialization ---
+
+/**
+ * @brief Initialize siren command module
+ * @return 0 on success, negative error code on failure
+ */
+int cmd_siron_init(void)
+{
+    LOG_INF("SRN: Initializing siren commands");
+    
+    // Siren manager handles all hardware initialization
+    int err = siren_manager_init();
+    if (err) {
+        LOG_ERR("SRN: Siren manager initialization failed: %d", err);
+        return err;
+    }
+    
+    LOG_INF("SRN: Siren commands initialized successfully");
+    return 0;
 }

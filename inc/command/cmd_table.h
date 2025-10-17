@@ -1,22 +1,46 @@
 #pragma once
 
 #include <stdint.h>
+#include <stddef.h>
 
-typedef uint8_t *(*cmd_handler_fn)(int value, uint8_t *rsp_len);
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-typedef struct {
-    const char *name;
-    cmd_handler_fn handler;
-} command_entry_t;
-
+// --- Type Definitions ---
 
 /**
- * @brief Searched the command table by command name, to find appropriate command entry  
- * 
- * @param cmd_str Pointer to a NULL terminated string containing a command name e.g, CHARGEON, CHARGEOFF, etc...
- * 
- * @return Pointer to a constant command_entry_t struct matching the command name,
- *         or NULL if no matching entry is found.
+ * @brief Command handler function pointer type
+ * @param value Numeric value from command (unused for most commands)
+ * @param rsp_len Pointer to response length
+ * @return Response content bytes
+ */
+typedef uint8_t *(*cmd_handler_fn)(int value, uint8_t *rsp_len);
+
+/**
+ * @brief Command table entry structure
+ */
+typedef struct {
+    const char *name;        ///< Command name string
+    cmd_handler_fn handler;  ///< Command handler function
+} command_entry_t;
+
+// --- Public Functions ---
+
+/**
+ * @brief Find command entry by name
+ * @param cmd_str Command string to search for
+ * @return Pointer to command entry or NULL if not found
  */
 const command_entry_t *get_command_entry(const char *cmd_str);
+
+/**
+ * @brief Get total number of registered commands
+ * @return Number of commands in the table
+ */
+size_t get_command_count(void);
+
+#ifdef __cplusplus
+}
+#endif
 

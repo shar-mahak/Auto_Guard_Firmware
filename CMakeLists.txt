@@ -12,36 +12,47 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(NONE)
 
 target_include_directories(app PRIVATE inc)
-#target_include_directories(app PRIVATE inc/command)
-#target_include_directories(app PRIVATE src)
-
-# FILE(GLOB app_sources src/*.c)
 
 # NORDIC SDK APP START
 target_sources(app PRIVATE
+  # Main application entry point
   src/main.c
-  src/packet_parser.c
-  src/response_builder.c
-  src/terminal_info.c
-  src/peripheral_info.c
-  src/content_data.c
-  src/utils.c
-  src/gatt_svc.c
-  src/mode_manager.c
-  src/storage.c
-  src/adc.c
-  src/auto_relay_manager.c
+  
+  # Core application files
+  src/core/device_manager.c
+  src/core/terminal_info.c
+  src/core/peripheral_info.c
+  
+  # Communication modules
+  src/communication/ble_manager.c
+  src/communication/packet_parser.c
+  src/communication/response_builder.c
+  src/communication/gatt_svc.c
+  
+  # Hardware abstraction
+  src/hardware/adc.c
+  src/hardware/pwm.c
+  src/hardware/watchdog.c
+  
+         # Management modules
+         src/management/event_notify_manager.c
+         src/management/relay_manager.c
+         src/management/siren_manager.c
+         src/management/storage.c
+  
+  # Utility modules
+  src/utils/utils.c
+  src/utils/input_validation.c
+  src/utils/content_data.c
+  
+  # Command handlers
   src/command/cmd_handler.c
   src/command/cmd_table.c
   src/command/cmd_charge.c
   src/command/cmd_relay.c
   src/command/cmd_siron.c
-  src/command/cmd_maintenance.c
-  src/command/cmd_protect.c
   src/command/cmd_mac.c
-  src/adc.c
-  src/command/cmd_modex.c
-  src/pwm.c
+  src/command/cmd_config.c
 )
 
 # NORDIC SDK APP END

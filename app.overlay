@@ -44,10 +44,15 @@
         enable = &enable_gpio;
         boostenable = &boost_enable;
         scr = &scr_relay;
+        watchdog0 = &wdt0;
     };
 };
 
 &rtc0 {
+	status = "okay";
+};
+
+&wdt0 {
 	status = "okay";
 };
 
