@@ -4,6 +4,7 @@
 #include <stdbool.h>
 
 #include "hardware/adc.h"
+#include "core/terminal_info.h"
 
 LOG_MODULE_REGISTER(adc, LOG_LEVEL_INF);
 
@@ -13,10 +14,11 @@ LOG_MODULE_REGISTER(adc, LOG_LEVEL_INF);
 
 /* Devicetree ADC channel specifications - stored in flash */
 static const struct adc_dt_spec adc_channels[ADC_CHANNEL_NUM] = {
-    ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 0), /* ADC_BOOST_OUT */
-    ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 1), /* ADC_IGN_IN */
+    ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 0), /* ADC_PWR_IN */
+    ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 1), /* ADC_INT_BATT */
     ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 2), /* ADC_IGN_OUT */
-    ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 3)  /* ADC_PWR_IN */
+    ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 3), /* ADC_IGN_IN */
+    ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 4)  /* ADC_BOOST_OUT */
 };
 
 /* Buffer for ADC sequence readings - aligned for optimal performance */
@@ -129,4 +131,48 @@ int32_t adc_read_channel(adc_channel_t ch)
 
     LOG_DBG("ADC channel %d: %d mV", ch, val_mv);
     return val_mv;
+}
+
+int adc_update_terminal_info(void)
+{
+    extern terminal_info_t terminal_info;
+    int32_t voltage;
+    
+    if (!adc_initialized) {
+        LOG_ERR("ADC not initialized");
+        return ADC_ERROR_NOT_INITIALIZED;
+    }
+    
+    // Read power input voltage (AIN2)
+    voltage = adc_read_channel(ADC_PWR_IN);
+    if (voltage >= 0) {
+        terminal_info.runtime.power_in_voltage = (uint32_t)voltage;
+    }
+    
+    // Read internal battery voltage (AIN3) - NEW
+    voltage = adc_read_channel(ADC_INT_BATT);
+    if (voltage >= 0) {
+        terminal_info.runtime.int_batt_voltage = (uint32_t)voltage;
+    }
+    
+    // Read ignition output voltage (AIN4)
+    voltage = adc_read_channel(ADC_IGN_OUT);
+    if (voltage >= 0) {
+        terminal_info.runtime.ign_out_voltage = (uint32_t)voltage;
+    }
+    
+    // Read ignition input voltage (AIN5)
+    voltage = adc_read_channel(ADC_IGN_IN);
+    if (voltage >= 0) {
+        terminal_info.runtime.ign_in_voltage = (uint32_t)voltage;
+    }
+    
+    // Read boost output voltage (AIN6)
+    voltage = adc_read_channel(ADC_BOOST_OUT);
+    if (voltage >= 0) {
+        terminal_info.runtime.boost_out_voltage = (uint32_t)voltage;
+    }
+    
+    LOG_DBG("ADC: Updated terminal_info with all voltage readings");
+    return 0;
 }

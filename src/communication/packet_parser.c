@@ -11,19 +11,21 @@
 #include <string.h>
 
 // --- Protocol Constants ---
-#define PACKET_TYPE_STATUS  0x01
-#define PACKET_TYPE_COMMAND 0x03
-#define STATUS_PACKET_LEN   14 // Expected length for a status packet
-#define MAX_COMMAND_LEN     49 // Maximum command string length
-#define IMEI_LENGTH         8  // IMEI field length
+#define PACKET_TYPE_GW_HEALTH   0x01  // GW Health Packet
+#define PACKET_TYPE_COMMAND     0x03  // Command Packet
+#define GW_HEALTH_PACKET_LEN    14    // Expected length for GW health packet
+#define MAX_COMMAND_LEN         49    // Maximum command string length
+#define IMEI_LENGTH             8     // IMEI field length
+#define MAC_LENGTH              6     // MAC field length (protocol specification)
 
 // --- Protocol Offsets ---
-#define OFFSET_PACKET_TYPE  2
-#define OFFSET_PAYLOAD_LEN  3
-#define OFFSET_IMEI         4
-#define OFFSET_STATUS       12
-#define OFFSET_SPEED        13
-#define OFFSET_CMD_STRING   12
+#define OFFSET_PACKET_TYPE      2
+#define OFFSET_PAYLOAD_LEN      3
+#define OFFSET_IMEI             4
+#define OFFSET_STATUS           12
+#define OFFSET_SPEED            13
+#define OFFSET_MAC              4
+#define OFFSET_CMD_STRING       10 // MAC (6) + Command String (N)
 
 LOG_MODULE_REGISTER(packet_parser, LOG_LEVEL_INF);
 
@@ -34,22 +36,22 @@ extern terminal_info_t terminal_info;
 // --- Static Helper Functions ---
 
 /**
- * @brief Handles incoming status packets (type 0x01)
+ * @brief Handles incoming GW Health packets (type 0x01)
  * @param data Packet data buffer
  * @param data_len Length of packet data
  * @param response_packet Output response packet pointer
  * @param response_packet_len Output response packet length
  */
-static void handle_status_packet(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len)
+static void handle_gw_health_packet(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len)
 {
     // Input validation
     if (!data || !response_packet || !response_packet_len) {
-        LOG_ERR("PKT: NULL pointer in status handler");
+        LOG_ERR("PKT: NULL pointer in GW health handler");
         return;
     }
 
-    if (data_len < STATUS_PACKET_LEN) {
-        LOG_WRN("PKT: STATUS TOO SHORT (%d < %d)", data_len, STATUS_PACKET_LEN);
+    if (data_len < GW_HEALTH_PACKET_LEN) {
+        LOG_WRN("PKT: GW HEALTH TOO SHORT (%d < %d)", data_len, GW_HEALTH_PACKET_LEN);
         return;
     }
 
@@ -64,19 +66,34 @@ static void handle_status_packet(const uint8_t *data, uint16_t data_len, uint8_t
     memcpy(peripheral_info.imei, &data[OFFSET_IMEI], IMEI_LENGTH);
     peripheral_info.status = data[OFFSET_STATUS];
     peripheral_info.speed = data[OFFSET_SPEED];
-    LOG_INF("PKT: STATUS 0x%02X, SPEED %d", peripheral_info.status, peripheral_info.speed);
+    
+    // Parse status byte according to protocol specification
+    // Bit 2: Tamper (Normal/Triggered)
+    // Bit 1: Charge (On/Off)
+    // Bit 0: ACC (High/Low)
+    bool tamper_status = (peripheral_info.status >> 2) & 0x01;
+    bool charge_status = (peripheral_info.status >> 1) & 0x01;
+    bool acc_status = peripheral_info.status & 0x01;
+    
+    LOG_INF("PKT: GW STATUS - Tamper: %s, Charge: %s, ACC: %s",
+            tamper_status ? "TRIGGERED" : "NORMAL",
+            charge_status ? "ON" : "OFF",
+            acc_status ? "HIGH" : "LOW");
 
     // Notify event manager about packet received (for SIM monitoring)
     event_notify_manager_process_event(EVENT_TYPE_PACKET_RECEIVED, NULL);
 
-    // Process implicit command based on charge status bit
-    const char *command_str = ((peripheral_info.status >> 1) & 0x01) ? "CHARGEON" : "CHARGEOFF";
+    // Build health packet response content using dedicated function
+    uint8_t health_content[17]; // Buffer for health content
+    uint8_t content_size = build_health_response_content(health_content, sizeof(health_content));
+    
+    if (content_size == 0) {
+        LOG_ERR("PKT: Failed to build health response content");
+        return;
+    }
 
-    uint8_t cmd_response_len = 0;
-    uint8_t *cmd_response_content = process_cmd(command_str, &cmd_response_len);
-
-    // Build the final response packet
-    *response_packet = get_response_packet(PACKET_TYPE_STATUS, cmd_response_content, cmd_response_len, response_packet_len);
+    // Build the final response packet using common function
+    *response_packet = get_response_packet(PACKET_TYPE_GW_HEALTH, health_content, content_size, response_packet_len);
 }
 
 /**
@@ -102,8 +119,8 @@ static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_
     // Extract payload length from packet
     uint8_t packet_payload_len = data[OFFSET_PAYLOAD_LEN];
     
-    // Command string length: payload_len - imei_length
-    int command_str_len = packet_payload_len - IMEI_LENGTH;
+    // Command string length: payload_len - mac_length - error_check_length
+    int command_str_len = packet_payload_len - MAC_LENGTH - 2; // MAC(6) + Error Check(2)
     if (command_str_len <= 0 || command_str_len >= MAX_COMMAND_LEN) {
         LOG_WRN("PKT: CMD LEN INVALID (%d)", command_str_len);
         return;
@@ -115,10 +132,16 @@ static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_
         return;
     }
     
-    LOG_INF("PKT: PAYLOAD %d, CMD %d", packet_payload_len, command_str_len);
+    // Extract MAC ID from command packet
+    uint8_t mac_id[MAC_LENGTH];
+    memcpy(mac_id, &data[OFFSET_MAC], MAC_LENGTH);
+    LOG_INF("PKT: COMMAND - MAC: %02X%02X%02X%02X%02X%02X, PAYLOAD %d, CMD %d",
+            mac_id[0], mac_id[1], mac_id[2], mac_id[3], mac_id[4], mac_id[5],
+            packet_payload_len, command_str_len);
 
     char command_str[MAX_COMMAND_LEN + 1] = {0}; // +1 for null terminator
     memcpy(command_str, &data[OFFSET_CMD_STRING], command_str_len);
+    LOG_INF("PKT: CMD STRING: '%s' (len: %d)", command_str, command_str_len);
     
     // Validate command string format and content
     validation_result_t validation_result = validate_command_string(command_str, MAX_COMMAND_LENGTH);
@@ -192,8 +215,8 @@ void packet_parser(const uint8_t *data, uint16_t data_len, uint8_t **response_pa
 
     // Process packet based on type
     switch (packet_type) {
-        case PACKET_TYPE_STATUS:
-            handle_status_packet(data, data_len, response_packet, response_packet_len);
+        case PACKET_TYPE_GW_HEALTH:
+            handle_gw_health_packet(data, data_len, response_packet, response_packet_len);
             break;
 
         case PACKET_TYPE_COMMAND:

@@ -58,10 +58,11 @@ extern peripheral_info_t peripheral_info;
  * @param source The source that caused the relay to turn on.
  * @return true if relay was successfully turned on, false otherwise.
  */
+
 static bool relay_turn_on_internal(event_source_t source)
 {
-    int err;
-    uint8_t dutyCycle = 5; // Initial duty cycle of 5%
+    //int err;
+    //uint8_t dutyCycle = 1; // Initial duty cycle of 5%
 
     if (!device_is_ready(scr_realy.port)) {
         LOG_ERR("SCR: NOT READY");
@@ -72,30 +73,16 @@ static bool relay_turn_on_internal(event_source_t source)
         return false;
     }
 
-    err = pwm_set_duty_cycle(dutyCycle);
+    gpio_pin_set_dt(&scr_realy, 1); 
+    gpio_pin_configure_dt(&boost_enable, GPIO_OUTPUT_HIGH);
+    gpio_pin_set_dt(&boost_enable, 1);
+    k_msleep(1000);
+    // Set boost_enable to high-Z instead of 0
+    int err = gpio_pin_configure_dt(&boost_enable, GPIO_DISCONNECTED);
     if (err) {
-        LOG_ERR("PWM: FAIL (%d)", err);
+        LOG_ERR("BOOST GPIO HIGH-Z FAIL (%d)", err);
         return false;
     }
-
-    gpio_pin_set_dt(&boost_enable, 0); // Low on boost_enable
-
-    do {
-        int32_t boost_out_mv = adc_read_channel(ADC_BOOST_OUT);
-        int32_t ign_out_mv = adc_read_channel(ADC_IGN_OUT);
-
-        if (boost_out_mv >= 15 + ign_out_mv) {
-            gpio_pin_set_dt(&scr_realy, 1);
-            break;
-        }
-
-        dutyCycle += 5; // Increase duty cycle 5%
-        err = pwm_set_duty_cycle(dutyCycle);
-        k_msleep(10);
-
-        if (err) break;
-
-    } while (dutyCycle <= 100);
 
     // Update device config with relay status and source
     extern terminal_info_t terminal_info;
@@ -110,6 +97,7 @@ static bool relay_turn_on_internal(event_source_t source)
     LOG_INF("RELAY: ON (%s)", event_source_to_string(source));
     return true;
 }
+
 
 // ============================================================================
 // PUBLIC API FUNCTIONS
@@ -176,16 +164,17 @@ bool relay_manager_turn_on(event_source_t source)
     return relay_turn_on_internal(source);
 }
 
+
 void relay_manager_turn_off(void)
 {
-    if (!device_is_ready(relay.port)) {
-        LOG_ERR("RELAY: NOT READY");
+    if (!device_is_ready(scr_realy.port)) {
+        LOG_ERR("SCR: NOT READY");
         return;
     }
 
-    int err = gpio_pin_set_dt(&relay, 0);
+    int err = gpio_pin_set_dt(&scr_realy, 0);
     if (err) {
-        LOG_ERR("Failed to clear relay GPIO: %d", err);
+        LOG_ERR("Failed to clear scr_realy GPIO: %d", err);
         return;
     }
 

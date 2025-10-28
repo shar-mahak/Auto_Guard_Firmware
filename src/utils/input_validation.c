@@ -76,7 +76,10 @@ validation_result_t validate_packet_payload_length(const uint8_t *data, uint16_t
     }
 
     uint8_t declared_payload_len = data[3]; // OFFSET_PAYLOAD_LEN
-    uint16_t declared_total_len = declared_payload_len + 6; // PACKET_OVERHEAD_LEN
+    // Packet Length = Information Content + Error Check
+    // Total packet = Header(2) + Type(1) + Length(1) + Information Content + Error Check(2) + Stop Bit(2)
+    // Total packet = 6 + Packet Length
+    uint16_t declared_total_len = 6 + declared_payload_len;
 
     // Check if declared length matches actual length
     if (declared_total_len != data_len) {
@@ -87,15 +90,21 @@ validation_result_t validate_packet_payload_length(const uint8_t *data, uint16_t
 
     // Validate payload length based on packet type
     switch (packet_type) {
-        case 0x01: // STATUS packet
-            if (declared_payload_len < 8) { // Minimum: IMEI(8) + status(1) + speed(1)
-                LOG_WRN("Status packet payload too short: %d", declared_payload_len);
+        case 0x01: // GW HEALTH packet
+            // Information Content: IMEI(8) + status(1) + speed(1) = 10 bytes
+            // Error Check: 2 bytes
+            // Total Packet Length = 10 + 2 = 12 bytes
+            if (declared_payload_len < 12) {
+                LOG_WRN("GW Health packet payload too short: %d (expected: 12)", declared_payload_len);
                 return VALIDATION_ERROR_INVALID_PAYLOAD;
             }
             break;
         case 0x03: // COMMAND packet
-            if (declared_payload_len < 8) { // Minimum: IMEI(8) + command string
-                LOG_WRN("Command packet payload too short: %d", declared_payload_len);
+            // Information Content: MAC(6) + command string (variable)
+            // Error Check: 2 bytes
+            // Minimum: MAC(6) + empty command(0) + error_check(2) = 8 bytes
+            if (declared_payload_len < 8) {
+                LOG_WRN("Command packet payload too short: %d (minimum: 8)", declared_payload_len);
                 return VALIDATION_ERROR_INVALID_PAYLOAD;
             }
             break;
@@ -279,10 +288,11 @@ validation_result_t validate_adc_reading(uint16_t adc_value, uint8_t channel)
 
     // Channel-specific validation
     switch (channel) {
-        case 0: // ADC_BOOST_OUT
-        case 1: // ADC_IGN_IN
+        case 0: // ADC_PWR_IN
+        case 1: // ADC_INT_BATT
         case 2: // ADC_IGN_OUT
-        case 3: // ADC_PWR_IN
+        case 3: // ADC_IGN_IN
+        case 4: // ADC_BOOST_OUT
             // These channels should have reasonable voltage ranges
             // Allow 0 mV (no input) but warn about suspiciously low readings
             if (adc_value > 0 && adc_value < MIN_VOLTAGE_THRESHOLD) {

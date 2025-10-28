@@ -8,6 +8,32 @@ extern "C" {
 #endif
 
 /**
+ * @brief Builds health packet response content according to ESP implementation
+ *
+ * This function constructs the health packet response content with all required
+ * fields including MAC ID, sensor status, data fields, and version information.
+ *
+ * @param[out] content_buffer Buffer to store the health content
+ * @param[in] buffer_size Size of the content buffer
+ *
+ * @return Actual size of content built, or 0 on error
+ *
+ * @note The health content includes:
+ *       - 6 bytes: MAC ID
+ *       - 1 byte: sensor status (ADC and device status bits)
+ *       - 1 byte: data_0 (charge_sense + charge_off_count)
+ *       - 1 byte: data_1 (RSSI value)
+ *       - 2 bytes: data_2 (16-bit value)
+ *       - 2 bytes: data_3 (connection/disconnection counts)
+ *       - 2 bytes: data_4 (reset value and count)
+ *       - 1 byte: hardware version
+ *       - 1 byte: firmware version
+ *       - 1 byte: extended sensor status
+ *       Total: 17 bytes
+ */
+uint8_t build_health_response_content(uint8_t *content_buffer, uint8_t buffer_size);
+
+/**
  * @brief Constructs a response packet buffer with specified content and metadata.
  *
  * This function builds a response packet using a static buffer according to a predefined

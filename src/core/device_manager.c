@@ -13,6 +13,7 @@
 #include "command/cmd_relay.h"
 #include "command/cmd_mac.h"
 #include "hardware/pwm.h"
+#include "hardware/adc.h"
 #include <zephyr/logging/log.h>
 #include <zephyr/kernel.h>
 #include <string.h>
@@ -26,6 +27,7 @@ static device_state_t current_state = DEVICE_STATE_INITIALIZING;
 static uint32_t start_time_ms = 0;
 static bool device_initialized = false;
 static uint32_t last_status_print_time = 0;
+static uint32_t last_adc_read_time = 0;
 
 // Configuration is now managed through terminal_info.runtime.device_manager_settings
 
@@ -112,7 +114,16 @@ device_init_result_t device_manager_init(void)
         result.total_failures++;
     }
 
-    // Step 6: Initialize event notify manager (CRITICAL for auto relay functionality)
+    // Step 6: Initialize ADC (CRITICAL for voltage monitoring)
+    err = adc_init();
+    if (err) {
+        LOG_ERR("DM: ADC FAIL (%d)", err);
+        result.failed_modules.adc_init_failed = true;
+        result.total_failures++;
+        result.success = false;
+    }
+
+    // Step 7: Initialize event notify manager (CRITICAL for auto relay functionality)
     err = event_notify_manager_init();
     if (err) {
         LOG_ERR("DM: EVENT NOTIFY FAIL (%d)", err);
@@ -121,7 +132,7 @@ device_init_result_t device_manager_init(void)
         result.success = false;
     }
 
-    // Step 7: Initialize relay manager (CRITICAL for relay functionality)
+    // Step 8: Initialize relay manager (CRITICAL for relay functionality)
     err = relay_manager_init();
     if (err) {
         LOG_ERR("DM: RELAY MANAGER FAIL (%d)", err);
@@ -130,7 +141,7 @@ device_init_result_t device_manager_init(void)
         result.success = false;
     }
 
-    // Step 8: Initialize siren manager (CRITICAL for siren functionality)
+    // Step 9: Initialize siren manager (CRITICAL for siren functionality)
     err = siren_manager_init();
     if (err) {
         LOG_ERR("DM: SIREN MANAGER FAIL (%d)", err);
@@ -139,7 +150,7 @@ device_init_result_t device_manager_init(void)
         result.success = false;
     }
 
-    // Step 9: Register callbacks (CRITICAL for auto relay functionality)
+    // Step 10: Register callbacks (CRITICAL for auto relay functionality)
     err = event_notify_manager_register_relay_callbacks(relay_manager_turn_on, relay_manager_turn_off_callback);
     if (err) {
         LOG_ERR("DM: RELAY CALLBACKS FAIL (%d)", err);
@@ -156,7 +167,7 @@ device_init_result_t device_manager_init(void)
         result.success = false;
     }
 
-    // Step 10: Initialize BLE manager (CRITICAL for communication)
+    // Step 11: Initialize BLE manager (CRITICAL for communication)
     err = ble_manager_init();
     if (err) {
         LOG_ERR("DM: BLE MANAGER FAIL (%d)", err);
@@ -276,11 +287,20 @@ void device_manager_process(void)
     uint32_t current_time = k_uptime_get();
 
 
-        // Process event notify manager (centralized event processing)
-        event_notify_manager_process_auto_logic();
+    // Process event notify manager (centralized event processing)
+    event_notify_manager_process_auto_logic();
         
-        // Process siren manager (2-minute timer only)
-        siren_manager_process_auto_logic();
+    // Process siren manager (2-minute timer only)
+    siren_manager_process_auto_logic();
+
+    // Update ADC readings at configured interval
+    if (current_time - last_adc_read_time >= terminal_info.runtime.adc_settings.reading_interval_ms) {
+        err = adc_update_terminal_info();
+        if (err) {
+            LOG_ERR("ADC: UPDATE FAIL (%d)", err);
+        }
+        last_adc_read_time = current_time;
+    }
 
     // Print comprehensive status at configured interval
     if (terminal_info.runtime.device_manager_settings.enable_periodic_status && 
@@ -352,7 +372,7 @@ void device_manager_print_status(void)
             terminal_info.config.identity_settings.whitelisted_mac[3], terminal_info.config.identity_settings.whitelisted_mac[4], terminal_info.config.identity_settings.whitelisted_mac[5]
     );
     
-    LOG_INF("STATUS|RL:%s|RM:%s/%s|SR:%s/%s|IG:%s|PV:%u|IV:%u|OV:%u|BV:%u|RS:%d",
+    LOG_INF("STATUS|RL:%s|RM:%s/%s|SR:%s/%s|IG:%s|PV:%u|IB:%u|IV:%u|OV:%u|BV:%u|RS:%d",
             relay_status,                                     // RL: Relay status (ON/OFF)
             relay_mode,                                       // RM: Relay mode (AUTO/MAN/OFF)
             relay_trigger_mode_to_string((relay_trigger_mode_t)terminal_info.config.relay_settings.relay_triggered_mode), // Relay trigger mode
@@ -360,6 +380,7 @@ void device_manager_print_status(void)
             siren_mode,                                       // Siren mode (AUTO/MAN/OFF)
             terminal_info.runtime.ignition_status ? "ON" : "OFF",     // IG: Ignition status
             terminal_info.runtime.power_in_voltage,                   // PV: Power in voltage (mV)
+            terminal_info.runtime.int_batt_voltage,                   // IB: Internal battery voltage (mV) - NEW
             terminal_info.runtime.ign_in_voltage,                     // IV: Ignition in voltage (mV)
             terminal_info.runtime.ign_out_voltage,                    // OV: Ignition out voltage (mV)
             terminal_info.runtime.boost_out_voltage,                  // BV: Boost out voltage (mV)
@@ -415,6 +436,10 @@ const char* device_manager_get_failed_modules(device_init_result_t result)
     if (result.failed_modules.pwm_init_failed) {
         if (pos > 0) pos += snprintf(failed_list + pos, sizeof(failed_list) - pos, ", ");
         pos += snprintf(failed_list + pos, sizeof(failed_list) - pos, "PWM");
+    }
+    if (result.failed_modules.adc_init_failed) {
+        if (pos > 0) pos += snprintf(failed_list + pos, sizeof(failed_list) - pos, ", ");
+        pos += snprintf(failed_list + pos, sizeof(failed_list) - pos, "ADC");
     }
     if (result.failed_modules.event_notify_init_failed) {
         if (pos > 0) pos += snprintf(failed_list + pos, sizeof(failed_list) - pos, ", ");

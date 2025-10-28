@@ -14,9 +14,9 @@ extern terminal_info_t terminal_info;
 
 /* Static values for Device Info Service - optimized for flash */
 static const char manufacturer_name[] = "Wheelseye";
-static const char model_number[] = "AG_2.0";
-static const char fw_version[] = "FW_2.0";
-static const char hw_version[] = "HW_2.0";
+static const char model_number[] = "AG_3.0";
+static const char fw_version[] = "FW_1.0.0";
+static const char hw_version[] = "HW_3.0.0";
 
 /* Notification enabled flag */
 static bool cmd_notify_enabled;

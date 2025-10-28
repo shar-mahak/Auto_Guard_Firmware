@@ -31,9 +31,115 @@ LOG_MODULE_REGISTER(response_builder, LOG_LEVEL_INF);
 // Static response buffer to avoid dynamic allocation
 static uint8_t response_buffer[MAX_RESPONSE_LEN];
 
-// CRC and endian helpers declared elsewhere
-extern uint16_t generate_packet_CRC_16(const uint8_t *data, uint16_t offset, uint16_t length);
-extern uint16_t swap_uint16_endian(uint16_t val);
+/**
+ * @brief Build health packet response content according to ESP implementation
+ * @param content_buffer Buffer to store the health content
+ * @param buffer_size Size of the content buffer
+ * @return Actual size of content built, or 0 on error
+ */
+uint8_t build_health_response_content(uint8_t *content_buffer, uint8_t buffer_size)
+{
+    extern terminal_info_t terminal_info;
+    
+    const uint8_t required_size = 17; // MAC(6) + sensor_status(1) + data_0(1) + data_1(1) + data_2(2) + data_3(2) + data_4(2) + hwversion(1) + fwversion(1) + sensor_status_ext(1)
+    
+    if (!content_buffer || buffer_size < required_size) {
+        LOG_ERR("RESP: Invalid buffer for health content");
+        return 0;
+    }
+    
+    uint8_t index = 0;
+    
+    // Add MAC ID (6 bytes)
+    memcpy(&content_buffer[index], terminal_info.config.identity_settings.macid, 6);
+    index += 6;
+    
+    // Build sensor_status byte according to protocol specification:
+    // Bit 0: ADC_IGN_OUT > 0
+    // Bit 1: ADC_IGN_IN > 0  
+    // Bit 2: Service mode
+    // Bit 3: ADC_POWER_IN > 0
+    // Bit 4: Relay status from terminal_info
+    // Bit 5: Siren status from terminal_info
+    uint8_t sensor_status = 0;
+    
+    if (terminal_info.runtime.ign_out_voltage > 0) {
+        sensor_status |= 0x01; // Bit 0: ADC_IGN_OUT > 0
+    }
+    
+    if (terminal_info.runtime.ign_in_voltage > 0) {
+        sensor_status |= 0x02; // Bit 1: ADC_IGN_IN > 0
+    }
+    
+    if (terminal_info.config.mode_settings.mode == MODE_SERVICE) {
+        sensor_status |= 0x04; // Bit 2: Service mode
+    }
+    
+    if (terminal_info.runtime.power_in_voltage > 0) {
+        sensor_status |= 0x08; // Bit 3: ADC_POWER_IN > 0
+    }
+    
+    if (terminal_info.config.relay_settings.relay_status) {
+        sensor_status |= 0x10; // Bit 4: Relay status
+    }
+    
+    if (terminal_info.runtime.siron_status) {
+        sensor_status |= 0x20; // Bit 5: Siren status
+    }
+    
+    content_buffer[index++] = sensor_status;
+    
+    // data_0: charge_sense (high 4 bits) + charge_off_count (low 4 bits)
+    uint8_t charge_sense = (terminal_info.runtime.power_in_voltage * 15) / 3300; // Scale to 0-15
+    if (charge_sense > 15) charge_sense = 15;
+    uint8_t charge_off_count = terminal_info.runtime.event_notify_settings.charge_off_trigger_count;
+    if (charge_off_count > 15) charge_off_count = 15;
+    uint8_t data_0 = (charge_sense << 4) | (charge_off_count & 0x0F);
+    content_buffer[index++] = data_0;
+    
+    // data_1: RSSI value
+    uint8_t data_1 = (uint8_t)(terminal_info.runtime.rssi_val);
+    content_buffer[index++] = data_1;
+    
+    // data_2: 16-bit value (placeholder - need to determine what this should be)
+    uint16_t data_2 = 0x0000; // TODO: Define what this should contain
+    content_buffer[index++] = (data_2 >> 8) & 0xFF; // High byte
+    content_buffer[index++] = data_2 & 0xFF;         // Low byte
+    
+    // data_3: connection count (high byte) + disconnection count (low byte)
+    uint8_t ag_conn_count = 0;    // TODO: Get actual connection count
+    uint8_t ag_discon_count = 0;  // TODO: Get actual disconnection count
+    uint16_t data_3 = (ag_conn_count << 8) | ag_discon_count;
+    content_buffer[index++] = (data_3 >> 8) & 0xFF; // High byte
+    content_buffer[index++] = data_3 & 0xFF;         // Low byte
+    
+    // data_4: reset value (high byte) + reset count (low byte)
+    uint8_t reset_value_num = 0;  // TODO: Get actual reset value
+    uint8_t reset_count = 0;      // TODO: Get actual reset count
+    uint16_t data_4 = (reset_value_num << 8) | reset_count;
+    content_buffer[index++] = (data_4 >> 8) & 0xFF; // High byte
+    content_buffer[index++] = data_4 & 0xFF;         // Low byte
+    
+    // hwversion: Hardware version
+    uint8_t hwversion = 0x01; // TODO: Get actual hardware version
+    content_buffer[index++] = hwversion;
+    
+    // fwversion: Firmware version
+    uint8_t fwversion = 0x01; // TODO: Get actual firmware version
+    content_buffer[index++] = fwversion;
+    
+    // sensor_status_ext: Extended sensor status (placeholder)
+    uint8_t sensor_status_ext = 0x00; // TODO: Define extended sensor status
+    content_buffer[index++] = sensor_status_ext;
+    
+    LOG_INF("HEALTH: MAC=%02X%02X%02X%02X%02X%02X, SENSOR=0x%02X, DATA0=0x%02X, DATA1=0x%02X, DATA2=0x%04X, DATA3=0x%04X, DATA4=0x%04X, HW=0x%02X, FW=0x%02X, EXT=0x%02X",
+            terminal_info.config.identity_settings.macid[0], terminal_info.config.identity_settings.macid[1],
+            terminal_info.config.identity_settings.macid[2], terminal_info.config.identity_settings.macid[3],
+            terminal_info.config.identity_settings.macid[4], terminal_info.config.identity_settings.macid[5],
+            sensor_status, data_0, data_1, data_2, data_3, data_4, hwversion, fwversion, sensor_status_ext);
+    
+    return index; // Return actual content size
+}
 
 /**
  * @brief Get response packet type from input packet type
@@ -43,7 +149,7 @@ extern uint16_t swap_uint16_endian(uint16_t val);
 static uint8_t get_response_packet_type(uint8_t packet_type)
 {
     switch (packet_type) {
-        case 0x01: return 0x02;  // STATUS_PACKET response
+        case 0x01: return 0x02;  // GW_HEALTH_PACKET response
         case 0x03: return 0x04;  // COMMAND_PACKET response
         default:   return packet_type;  // Pass through other types
     }

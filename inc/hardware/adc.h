@@ -15,7 +15,7 @@ extern "C" {
 #define ADC_GAIN 62
 
 /* Number of ADC channels being used */
-#define ADC_CHANNEL_NUM 4
+#define ADC_CHANNEL_NUM 5
 
 /* ADC voltage limits for validation */
 #define ADC_MAX_MV 3300
@@ -35,11 +35,12 @@ extern "C" {
  * @brief ADC channel enumeration for accessing specific channels
  */
 typedef enum {
-    ADC_BOOST_OUT = 0,    /**< Boost converter output voltage */
-    ADC_IGN_IN = 1,       /**< Ignition input voltage */
-    ADC_IGN_OUT = 2,      /**< Ignition output voltage */
-    ADC_PWR_IN = 3,       /**< Power input voltage */
-    ADC_CHANNEL_COUNT = 4 /**< Total number of ADC channels */
+    ADC_PWR_IN = 0,       /**< Power input voltage (AIN2) */
+    ADC_INT_BATT = 1,     /**< Internal battery voltage (AIN3) */
+    ADC_IGN_OUT = 2,      /**< Ignition output voltage (AIN4) */
+    ADC_IGN_IN = 3,       /**< Ignition input voltage (AIN5) */
+    ADC_BOOST_OUT = 4,    /**< Boost converter output voltage (AIN6) */
+    ADC_CHANNEL_COUNT = 5 /**< Total number of ADC channels */
 } adc_channel_t;
 
 // ============================================================================
@@ -67,6 +68,16 @@ int adc_init(void);
  * @retval ADC_ERROR_CONVERSION_FAILED if raw to mV conversion fails
  */
 int32_t adc_read_channel(adc_channel_t ch);
+
+/**
+ * @brief Update all ADC readings in terminal_info
+ * 
+ * This function reads all ADC channels and updates the corresponding
+ * voltage fields in the global terminal_info structure.
+ * 
+ * @return 0 on success, negative error code on failure
+ */
+int adc_update_terminal_info(void);
 
 /**
  * @brief Validate ADC channel number

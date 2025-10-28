@@ -241,3 +241,14 @@ This project is licensed under the Nordic Semiconductor 5-Clause License.
 
 - **v2.0** - Complete refactor with auto mode relay logic
 - **v1.x** - Initial implementation with basic BLE functionality
+
+
+How to create a key.pem file:
+```
+1. open the terminal
+2. Navigate to --/ncs/v2.9.2/bootloader/mcuboot/scripts/ directory
+3. run the command python ./imgtool.py keygen -k my_signing_key.pem -t ed25519
+4. Command in step 3 will crate a private pem key with ed25519 encryption into the --/ncs/v2.9.2/bootloader/mcuboot/scripts/ directory
+5. Cut/copy it from there and paste it into the root directory of project.
+6. Update the SB_CONFIG_BOOT_SIGNATURE_KEY_FILE="absolute/path/of/my_signing_key.pem" in sysbuild.conf
+```

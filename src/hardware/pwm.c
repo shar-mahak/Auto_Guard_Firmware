@@ -48,6 +48,9 @@ int pwm_init(void)
     pwm_initialized = true;
     LOG_INF("PWM initialized successfully (period: %dus, frequency: %dHz)", 
             PWM_PERIOD_US, 1000000 / PWM_PERIOD_US);
+
+    pwm_set_duty_cycle(10);
+    
     return 0;
 }
 

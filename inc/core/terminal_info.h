@@ -137,6 +137,7 @@ typedef struct {
     // Runtime Data Fields
     bool ignition_status;                  /**< Current ignition status */
     uint32_t power_in_voltage;             /**< Power input voltage in mV */
+    uint32_t int_batt_voltage;             /**< Internal battery voltage in mV */
     uint32_t ign_in_voltage;               /**< Ignition input voltage in mV */
     uint32_t ign_out_voltage;              /**< Ignition output voltage in mV */
     uint32_t boost_out_voltage;            /**< Boost output voltage in mV */
@@ -217,6 +218,7 @@ typedef struct {
     }, \
     .ignition_status = false, \
     .power_in_voltage = 0, \
+    .int_batt_voltage = 0, \
     .ign_in_voltage = 0, \
     .ign_out_voltage = 0, \
     .boost_out_voltage = 0, \

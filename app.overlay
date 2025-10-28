@@ -25,12 +25,12 @@
         };
 
         boost_enable: boost_enable {
-            gpios = <&gpio0 8 GPIO_ACTIVE_HIGH>;
+            gpios = <&gpio0 15 GPIO_ACTIVE_LOW>;
             label = "Boost enable GPIO";
         };
 
         scr_relay: scr_gate {
-            gpios = <&gpio0 7 GPIO_ACTIVE_HIGH>;
+            gpios = <&gpio0 16 GPIO_ACTIVE_HIGH>;
             label = "SCR GPIO for relay opeartion";
         };
     };
@@ -58,7 +58,7 @@
 
 / {
     zephyr,user {
-        io-channels = <&adc 0>, <&adc 1>, <&adc 2>, <&adc 3>;
+        io-channels = <&adc 0>, <&adc 1>, <&adc 2>, <&adc 3>, <&adc 4>;
     };
 };
 
@@ -71,7 +71,7 @@
 		zephyr,gain = "ADC_GAIN_1_6";
 		zephyr,reference = "ADC_REF_INTERNAL";
 		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
-		zephyr,input-positive = <NRF_SAADC_AIN0>;
+		zephyr,input-positive = <NRF_SAADC_AIN2>;
 		zephyr,resolution = <12>;
 	};
     channel@1 {
@@ -79,7 +79,7 @@
 		zephyr,gain = "ADC_GAIN_1_6";
 		zephyr,reference = "ADC_REF_INTERNAL";
 		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
-		zephyr,input-positive = <NRF_SAADC_AIN1>;
+		zephyr,input-positive = <NRF_SAADC_AIN3>;
 		zephyr,resolution = <12>;
 	};
     channel@2 {
@@ -87,7 +87,7 @@
 		zephyr,gain = "ADC_GAIN_1_6";
 		zephyr,reference = "ADC_REF_INTERNAL";
 		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
-		zephyr,input-positive = <NRF_SAADC_AIN2>;
+		zephyr,input-positive = <NRF_SAADC_AIN4>;
 		zephyr,resolution = <12>;
 	};
     channel@3 {
@@ -95,7 +95,15 @@
 		zephyr,gain = "ADC_GAIN_1_6";
 		zephyr,reference = "ADC_REF_INTERNAL";
 		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
-		zephyr,input-positive = <NRF_SAADC_AIN3>;
+		zephyr,input-positive = <NRF_SAADC_AIN5>;
+		zephyr,resolution = <12>;
+	};
+    channel@4 {
+		reg = <4>;
+		zephyr,gain = "ADC_GAIN_1_6";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,input-positive = <NRF_SAADC_AIN6>;
 		zephyr,resolution = <12>;
 	};
 };
@@ -121,14 +129,13 @@
 &pinctrl {
     pwm0_custom_boost: pwm0_custom_boost {
         group1 {
-            psels = <NRF_PSEL(PWM_OUT0, 0, 9)>;
-            nordic,invert;
+            psels = <NRF_PSEL(PWM_OUT0, 0, 14)>;
         };
     };
 
     pwm0_csleep_boost: pwm0_csleep_boost {
         group1 {
-            psels = <NRF_PSEL(PWM_OUT0, 0, 9)>;
+            psels = <NRF_PSEL(PWM_OUT0, 0, 14)>;
             low-power-enable;
         };
     };
