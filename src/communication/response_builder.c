@@ -1,5 +1,6 @@
 
 #include "communication/response_builder.h"
+#include "core/terminal_info.h"
 #include "utils/utils.h"
 #include <zephyr/logging/log.h>
 #include <string.h>
@@ -39,8 +40,6 @@ static uint8_t response_buffer[MAX_RESPONSE_LEN];
  */
 uint8_t build_health_response_content(uint8_t *content_buffer, uint8_t buffer_size)
 {
-    extern terminal_info_t terminal_info;
-    
     const uint8_t required_size = 17; // MAC(6) + sensor_status(1) + data_0(1) + data_1(1) + data_2(2) + data_3(2) + data_4(2) + hwversion(1) + fwversion(1) + sensor_status_ext(1)
     
     if (!content_buffer || buffer_size < required_size) {
