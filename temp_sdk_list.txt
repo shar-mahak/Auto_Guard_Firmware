@@ -1,4 +1,0 @@
-SDK Type  SDK Version  SDK Status  Toolchain Status
-nrf       v3.1.0       Installed   Installed
-nrf       v2.9.2       Installed   Installed
-

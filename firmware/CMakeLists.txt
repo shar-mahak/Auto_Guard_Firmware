@@ -8,11 +8,7 @@ cmake_minimum_required(VERSION 3.20.0)
 # Add this line to tell the build system to include your overlay file
 set(DTC_OVERLAY_FILE app.overlay)
 
-# Set MCUboot signature key file to use the key from firmware directory
-set(CONFIG_MCUBOOT_SIGNATURE_KEY_FILE "${CMAKE_CURRENT_SOURCE_DIR}/weware_ag3.0_private_key.pem")
-
-# Also set the sysbuild key file path
-set(SB_CONFIG_BOOT_SIGNATURE_KEY_FILE "${CMAKE_CURRENT_SOURCE_DIR}/weware_ag3.0_private_key.pem")
+# MCUboot signature key file is handled by sysbuild.conf
 
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(NONE)

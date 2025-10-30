@@ -110,10 +110,7 @@ if not defined TOOLCHAIN_DIR (
     exit /b 1
 )
 
-echo Toolchain bundle found: %TOOLCHAIN_BUNDLE_ID%
-echo Toolchain directory: %TOOLCHAIN_DIR%
-echo ARM toolchain path: %ARM_TOOLCHAIN_PATH%
-echo Toolchain variant: %TOOLCHAIN_VARIANT%
+echo Toolchain: %TOOLCHAIN_BUNDLE_ID% (%TOOLCHAIN_VARIANT%)
 
 
 REM Set environment variables
@@ -122,40 +119,36 @@ set "ZEPHYR_TOOLCHAIN_VARIANT=%TOOLCHAIN_VARIANT%"
 
 REM Set ZEPHYR_BASE to point to NCS zephyr directory
 set "ZEPHYR_BASE=%NCS_ROOT%\zephyr"
-echo Set ZEPHYR_BASE to: %ZEPHYR_BASE%
 
-REM Add toolchain to PATH
-set "PATH=%TOOLCHAIN_DIR%\bin;%PATH%"
-echo Added toolchain to PATH: %TOOLCHAIN_DIR%\bin
-
-REM Add Zephyr scripts to PATH
-set "ZEPHYR_SCRIPTS_PATH=%NCS_ROOT%\zephyr\scripts"
-set "PATH=%ZEPHYR_SCRIPTS_PATH%;%PATH%"
-echo Added Zephyr scripts to PATH: %ZEPHYR_SCRIPTS_PATH%
+REM Add toolchain and Zephyr scripts to PATH
+set "PATH=%TOOLCHAIN_DIR%\bin;%NCS_ROOT%\zephyr\scripts;%PATH%"
 
 REM Set toolchain-specific environment variables
 if "%TOOLCHAIN_VARIANT%"=="zephyr" (
     set "ZEPHYR_SDK_INSTALL_DIR=%ARM_TOOLCHAIN_PATH%"
-    echo Using Zephyr SDK toolchain
-    echo   ZEPHYR_SDK_INSTALL_DIR: %ARM_TOOLCHAIN_PATH%
 ) else (
     set "GNUARMEMB_TOOLCHAIN_PATH=%ARM_TOOLCHAIN_PATH%"
-    echo Using GNU ARM Embedded toolchain
-    echo   GNUARMEMB_TOOLCHAIN_PATH: %ARM_TOOLCHAIN_PATH%
 )
 
-REM Set CMake variables as environment variables
+REM Set CMake variables
 set "CMAKE_BUILD_TYPE=%BUILD_TYPE%"
 if "%BUILD_TYPE%"=="debug" (
     set "CONFIG_DEBUG=y"
     set "CONFIG_LOG_DEFAULT_LEVEL=4"
 )
 
-echo.
-echo Environment variables set:
-echo   NCS_ROOT: %NCS_ROOT%
-echo   ZEPHYR_BASE: %ZEPHYR_BASE%
-echo   ZEPHYR_TOOLCHAIN_VARIANT: %ZEPHYR_TOOLCHAIN_VARIANT%
+REM Set working directory to project root for relative path resolution
+cd /d "%PROJECT_ROOT%"
+
+REM Configure MCUboot key file path
+set "PROJECT_ROOT_FORWARD=%PROJECT_ROOT:\=/%"
+if exist "%PROJECT_ROOT%\firmware\weware_ag3.0_private_key.pem" (
+    echo Using custom MCUboot key file
+    set "MCUBOOT_SIGNATURE_KEY_FILE=%PROJECT_ROOT_FORWARD%/firmware/weware_ag3.0_private_key.pem"
+) else (
+    echo Using default MCUboot key
+    for /f "delims=" %%i in ('powershell -Command "('%NCS_ROOT%' -replace '\\', '/') + '/bootloader/mcuboot/root-ed25519.pem'"') do set "MCUBOOT_SIGNATURE_KEY_FILE=%%i"
+)
 
 REM Check if west is available
 where west >nul 2>&1
@@ -166,8 +159,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo.
-echo west command found, proceeding with build...
+echo west command found, proceeding...
 
 REM Update west workspace only if requested
 if "%UPDATE_WEST%"=="1" (
@@ -178,83 +170,44 @@ if "%UPDATE_WEST%"=="1" (
         exit /b 1
     )
 ) else (
-    echo Skipping west workspace update (use -u flag to force update)
+    echo Skipping west update (use -u to force)
 )
 
-REM Copy the key file to the expected location for sysbuild
-echo Copying MCUboot key file to expected location...
-if exist "%PROJECT_ROOT%\firmware\weware_ag3.0_private_key.pem" (
-    copy "%PROJECT_ROOT%\firmware\weware_ag3.0_private_key.pem" "%ZEPHYR_BASE%\share\sysbuild\template\weware_ag3.0_private_key.pem" >nul 2>&1
-    if errorlevel 1 (
-        echo Warning: Could not copy key file to sysbuild template directory
-    ) else (
-        echo Key file copied successfully
-    )
-) else (
-    echo Warning: Key file not found in firmware directory
-)
 
 REM Handle build vs flash-only actions
 if "%ACTION%"=="flash" (
-    REM For flash action, check if build exists and is valid
     if exist "build\merged.hex" (
-        echo Build already exists, skipping build step...
-        echo Proceeding directly to flash...
+        echo Build exists, flashing...
     ) else (
-        echo No existing build found, building first...
-        echo Cleaning previous build...
-        if exist "build" (
-            rmdir /s /q "build" >nul 2>&1
-        )
-        echo Building project...
-        echo Command: west build -p auto -b %BOARD% firmware
+        echo Building first...
+        if exist "build" rmdir /s /q "build" >nul 2>&1
         west build -p auto -b %BOARD% firmware
         if errorlevel 1 (
             echo Error: Build failed
-            REM Clean up the copied key file
-            if exist "%ZEPHYR_BASE%\share\sysbuild\template\weware_ag3.0_private_key.pem" (
-                del "%ZEPHYR_BASE%\share\sysbuild\template\weware_ag3.0_private_key.pem" >nul 2>&1
-            )
             exit /b 1
         )
     )
 ) else (
-    REM For build action, always build but only clean if forced
     if defined FORCE_CLEAN (
-        echo Force clean build requested...
         echo Cleaning previous build...
-        if exist "build" (
-            rmdir /s /q "build" >nul 2>&1
-        )
+        if exist "build" rmdir /s /q "build" >nul 2>&1
     )
     echo Building project...
     if defined PRISTINE_BUILD (
-        echo Command: west build -p auto -b %BOARD% firmware --pristine
         west build -p auto -b %BOARD% firmware --pristine
     ) else (
-        echo Command: west build -p auto -b %BOARD% firmware
         west build -p auto -b %BOARD% firmware
     )
     if errorlevel 1 (
         echo Error: Build failed
-        REM Clean up the copied key file
-        if exist "%ZEPHYR_BASE%\share\sysbuild\template\weware_ag3.0_private_key.pem" (
-            del "%ZEPHYR_BASE%\share\sysbuild\template\weware_ag3.0_private_key.pem" >nul 2>&1
-        )
         exit /b 1
     )
 )
 
-REM Clean up the copied key file after successful build
-if exist "%ZEPHYR_BASE%\share\sysbuild\template\weware_ag3.0_private_key.pem" (
-    del "%ZEPHYR_BASE%\share\sysbuild\template\weware_ag3.0_private_key.pem" >nul 2>&1
-    echo Key file cleaned up
-)
-
 echo.
-echo Build process completed successfully!
+echo Build completed successfully!
 
-REM Handle different actions
+REM Handle flash and erase actions
 if "%ACTION%"=="flash" (
     echo Flashing device...
     west flash
@@ -262,7 +215,7 @@ if "%ACTION%"=="flash" (
         echo Error: Flash failed
         exit /b 1
     )
-    echo Flash completed successfully!
+    echo Flash completed!
 ) else if "%ACTION%"=="erase" (
     echo Erasing device...
     west flash --erase
@@ -270,12 +223,12 @@ if "%ACTION%"=="flash" (
         echo Error: Erase failed
         exit /b 1
     )
-    echo Erase completed successfully!
+    echo Erase completed!
 )
 
 echo.
 echo ==========================================
-echo Build process completed successfully!
+echo Operation completed successfully!
 echo ==========================================
 
 exit /b 0
