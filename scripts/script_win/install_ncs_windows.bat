@@ -48,6 +48,73 @@ echo - SEGGER J-Link Software %JLINK_VERSION%
 echo - nRF Command Line Tools %NRF_TOOLS_VERSION%
 echo - Nordic Connect SDK %NCS_VERSION%
 echo - Complete toolchain via sdk-manager
+echo - Ninja Build System (required for CMake builds)
+echo.
+
+REM ==========================================
+REM INSTALL NINJA BUILD SYSTEM (PREREQUISITE)
+REM ==========================================
+
+echo ==========================================
+echo Installing Ninja Build System (Prerequisite)
+echo ==========================================
+
+REM Check if Ninja is already installed
+where ninja >nul 2>&1
+if %errorLevel% equ 0 (
+    echo ✓ Ninja is already installed
+    ninja --version
+) else (
+    echo Installing Ninja build system...
+    
+    REM Download Ninja from GitHub releases
+    echo Downloading Ninja v1.11.1...
+    powershell -Command "& {[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri 'https://github.com/ninja-build/ninja/releases/download/v1.11.1/ninja-win.zip' -OutFile 'ninja.zip'}"
+    
+    if exist ninja.zip (
+        echo Extracting Ninja...
+        powershell -Command "Expand-Archive -Path 'ninja.zip' -DestinationPath 'ninja_temp' -Force"
+        
+        REM Copy ninja.exe to a directory in PATH
+        if exist ninja_temp\ninja.exe (
+            REM Try to copy to C:\Windows\System32 (requires admin)
+            copy ninja_temp\ninja.exe C:\Windows\System32\ninja.exe >nul 2>&1
+            if %errorLevel% equ 0 (
+                echo ✓ Ninja installed to System32
+            ) else (
+                REM Fallback: create a local bin directory and add to PATH
+                if not exist "C:\ninja" mkdir "C:\ninja"
+                copy ninja_temp\ninja.exe C:\ninja\ninja.exe >nul 2>&1
+                if %errorLevel% equ 0 (
+                    echo ✓ Ninja installed to C:\ninja
+                    echo Adding C:\ninja to PATH...
+                    setx PATH "%PATH%;C:\ninja" >nul 2>&1
+                    if %errorLevel% equ 0 (
+                        echo ✓ C:\ninja added to PATH
+                    ) else (
+                        echo Warning: Could not add C:\ninja to PATH automatically
+                        echo Please add C:\ninja to your PATH manually
+                    )
+                ) else (
+                    echo Error: Could not install Ninja
+                )
+            )
+            
+            REM Clean up
+            rmdir /s /q ninja_temp >nul 2>&1
+            del ninja.zip >nul 2>&1
+        ) else (
+            echo Error: Failed to extract Ninja
+        )
+    ) else (
+        echo Error: Failed to download Ninja
+        echo Please install Ninja manually from: https://github.com/ninja-build/ninja/releases
+        echo Or run this script as administrator
+        pause
+        exit /b 1
+    )
+)
+
 echo.
 
 REM Check if running as administrator

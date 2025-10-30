@@ -25,6 +25,7 @@ Auto-Guard Firmware v3.0 is a Nordic nRF52832-based embedded firmware designed f
 - Nordic nRF52832 Development Kit (nRF52DK)
 - USB cable for programming and debugging
 - nRF Connect for Desktop (optional, for BLE testing)
+- Ninja Build System (automatically installed with NCS)
 
 ### Installation Steps:
 
@@ -130,6 +131,7 @@ Auto-Guard Firmware v3.0 is a Nordic nRF52832-based embedded firmware designed f
 1. **"west command not found"**: Run `.\make.bat launch` first to get proper environment
 2. **Build skipping**: Use `.\make.bat build -c` for clean build or `.\make.bat build -p` for pristine build
 3. **Toolchain not found**: Ensure NCS is properly installed with `.\make.bat install`
+4. **"ninja: error: loading 'build.ninja'"**: Ninja build system missing, reinstall with `.\make.bat install`
 
 ### Flash Issues:
 1. **Device not found**: Ensure nRF52DK is connected and drivers are installed
@@ -156,6 +158,8 @@ Auto-Guard Firmware v3.0 is a Nordic nRF52832-based embedded firmware designed f
 - Verify `merged.hex` is created for flashing
 - Use `.\make.bat list` to see available toolchains
 - Check Windows Event Viewer for driver issues
+- **Ninja missing**: Run `.\make.bat install` to reinstall with Ninja
+- **CMake errors**: Ensure all prerequisites are installed correctly
 
 ---
 
