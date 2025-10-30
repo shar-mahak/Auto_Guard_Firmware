@@ -1,254 +1,166 @@
-# Auto-Guard Firmware v2.0
+# Auto-Guard Firmware v3.0
 
-A Zephyr OS-based firmware for nRF52DK (nRF52832) with BLE connectivity, OTA DFU support, and intelligent auto mode relay control.
+## 1. Project Overview
 
-## Features
+Auto-Guard Firmware v3.0 is a Nordic nRF52832-based embedded firmware designed for security and monitoring applications. The firmware provides:
 
-- **BLE Connectivity**: GATT services for device communication
-- **OTA DFU**: Over-the-air firmware updates via MCUboot
-- **Auto Mode Relay Control**: Intelligent relay triggering based on multiple scenarios
-- **ADC Monitoring**: Real-time voltage monitoring of power, ignition, and boost circuits
-- **Storage Management**: NVS-based persistent storage for device settings
-- **Command Processing**: Comprehensive command handling system
+- **Bluetooth Low Energy (BLE) Communication**: Secure BLE peripheral with custom GATT services
+- **Command Processing**: Real-time command handling for device control
+- **Hardware Management**: ADC, PWM, and GPIO control for various peripherals
+- **Over-the-Air (OTA) Updates**: MCUboot integration for secure firmware updates
+- **Data Logging**: Comprehensive logging and monitoring capabilities
 
-## Auto Mode Relay Logic
+### Key Features:
+- BLE device name: `WEWARE_AG3.0`
+- Secure pairing with MITM protection
+- Command-based control system
+- Real-time sensor data collection
+- Watchdog timer for system reliability
+- Flash-based storage for persistent data
 
-The firmware implements three independent scenarios for automatic relay triggering in AUTO mode. **Each scenario operates independently and can trigger the relay regardless of other scenarios.**
+## 2. Prerequisites and Installation
 
-### Scenario A: 3 Continuous Charge Off Packets
-```
-Charge Off Packet → Count (1, 2, 3) → Relay Trigger
-```
-- Triggers relay after receiving 3 consecutive charge off packets within 20 seconds
-- Immediate relay activation on 3rd packet
-- **Independent operation** - can trigger even if other scenarios are active
+### Prerequisites:
+- Windows 10/11 (64-bit)
+- Nordic nRF52832 Development Kit (nRF52DK)
+- USB cable for programming and debugging
+- nRF Connect for Desktop (optional, for BLE testing)
 
-### Scenario B: 1 Charge Off + BLE Disconnect + 20s Timer
-```
-Charge Off Packet → BLE Disconnect → 20s Timer → Relay Trigger
-```
-- Triggers relay after 20 seconds if:
-  - 1 charge off packet received
-  - BLE disconnected
-  - No charge on packet received
-  - BLE not reconnected
-- Cancelled by charge on packet or BLE reconnection
-- **Independent operation** - can trigger even if other scenarios are active
+### Installation Steps:
 
-### Scenario C: SIM Remove + 3 Continuous Packets
-```
-SIM Remove → Monitor Packets (1, 2, 3) → Relay Trigger
-```
-- Triggers relay after receiving 3 consecutive packets within 20 seconds when SIM is removed
-- Monitors packet reception after SIM removal
-- Cancelled by SIM reinsertion
-- **Independent operation** - can trigger even if other scenarios are active
-
-## Flow Chart
-
-```mermaid
-flowchart TD
-    A[Charge Off Packet Received] --> B[Count Packets]
-    B --> C{3 Packets?}
-    C -->|Yes| D[Trigger Relay - 3 Strikes Rule]
-    C -->|No| E{Other Scenario Active?}
-    E -->|Yes| F[Ignore - Prevent Double Trigger]
-    E -->|No| G{BLE Disconnected?}
-    G -->|Yes| H[Start 20s Timer]
-    G -->|No| I[Wait for BLE Disconnect]
-    H --> J{Timer Expired?}
-    J -->|Yes| K[Trigger Relay - BLE Timer]
-    J -->|No| L{Charge On or BLE Reconnect?}
-    L -->|Yes| M[Cancel Timer]
-    L -->|No| J
-    D --> N[Set Scenario A Active]
-    K --> O[Set Scenario B Active]
-    N --> P[BLE Disconnect Event]
-    P --> Q{Scenario A Active?}
-    Q -->|Yes| R[Ignore BLE Event - No Double Trigger]
-    Q -->|No| S[Process BLE Event]
-    
-    T[SIM Remove Event] --> U[Start Packet Monitoring]
-    U --> V[Count Packets After SIM Remove]
-    V --> W{3 Packets?}
-    W -->|Yes| X[Trigger Relay - SIM Rule]
-    W -->|No| Y{SIM Reinserted?}
-    Y -->|Yes| Z[Cancel Monitoring]
-    Y -->|No| V
-    
-    style D fill:#ff9999
-    style K fill:#ff9999
-    style X fill:#ff9999
-    style R fill:#90EE90
-    style F fill:#90EE90
-```
-
-## Independent Operation
-
-The system implements **independent scenario execution** where each scenario can trigger the relay regardless of other scenarios:
-
-- **Scenario A (3-strikes)** - Operates independently
-- **Scenario B (BLE disconnect)** - Operates independently  
-- **Scenario C (SIM remove)** - Operates independently
-
-**Multiple scenarios can trigger the relay simultaneously** if their conditions are met. This allows for comprehensive security coverage where different threat scenarios can all contribute to relay activation.
-
-## State Management
-
-The auto relay manager maintains the following states:
-
-```c
-typedef enum {
-    AUTO_RELAY_SCENARIO_CHARGE_OFF_3X,     // 3 continuous charge off packets
-    AUTO_RELAY_SCENARIO_CHARGE_OFF_BLE,    // 1 charge off + BLE disconnect + 20s timer
-    AUTO_RELAY_SCENARIO_SIM_REMOVE_3X      // SIM remove + 3 continuous packets
-} auto_relay_scenario_t;
-```
-
-## Build Instructions
-
-### Prerequisites
-- nRF Connect SDK v2.9.2
-- CMake 3.20+
-- Ninja build system
-- nRF52DK development kit
-
-### Build Commands
+#### Step 1: Install Nordic Connect SDK
 ```bash
-# Clean build
-rm -rf build/
+# Install NCS v2.9.2 (recommended)
+.\make.bat install -n v2.9.2
 
-# Configure
-cmake -B build -S . -GNinja -DBOARD=nrf52dk/nrf52832
-
-# Build
-cmake --build build
-
-# Flash
-nrfjprog --program build/zephyr/merged.hex --sectorerase --verify
+# Or install latest version
+.\make.bat install
 ```
 
-## Memory Usage
-
-- **Flash**: ~197KB (84.7% of 232KB)
-- **RAM**: ~45KB (69.7% of 64KB)
-
-## Configuration
-
-Key configuration files:
-- `prj.conf` - Main Zephyr configuration
-- `pm_static.yml` - Partition manager configuration
-- `app.overlay` - Device tree overlay
-
-## API Reference
-
-### Auto Relay Manager
-
-```c
-// Initialize the auto relay manager
-int auto_relay_manager_init(void);
-
-// Notify about charge off packet
-void auto_relay_notify_charge_off(void);
-
-// Notify about charge on packet
-void auto_relay_notify_charge_on(void);
-
-// Notify about BLE status change
-void auto_relay_notify_ble_status(bool connected);
-
-// Notify about SIM status change
-void auto_relay_notify_sim_status(bool sim_present);
-
-// Notify about packet received (for SIM monitoring)
-void auto_relay_notify_packet_received(void);
-
-// Process auto relay logic (call from main loop)
-void auto_relay_process(void);
-
-// Check for SIM status changes (call from main loop)
-void auto_relay_check_sim_status(void);
-
-// Get current active scenario
-auto_relay_scenario_t auto_relay_get_active_scenario(void);
-
-// Cancel all timers
-void auto_relay_cancel_timer(void);
-
-// Reset all state
-void auto_relay_reset_state(void);
+#### Step 2: Launch Development Environment
+```bash
+# Launch terminal with NCS environment
+.\make.bat launch -n v2.9.2
 ```
 
-## Testing Scenarios
+#### Step 3: Build Firmware
+```bash
+# Regular build (incremental)
+.\make.bat build
 
-### Test Case 1: 3-Strikes Rule
-1. Send 3 consecutive charge off packets
-2. Verify relay triggers on 3rd packet
-3. Verify no additional triggers occur
+# Clean build (fresh start)
+.\make.bat build -c
 
-### Test Case 2: BLE Disconnect Timer
-1. Send 1 charge off packet
-2. Disconnect BLE
-3. Wait 20 seconds
-4. Verify relay triggers after timer expires
+# Pristine build (complete rebuild)
+.\make.bat build -p
 
-### Test Case 3: SIM Remove Monitoring
-1. Remove SIM card
-2. Send 3 consecutive packets
-3. Verify relay triggers on 3rd packet
-
-### Test Case 4: Independent Operation Testing
-1. Send 3 charge off packets (triggers relay)
-2. Disconnect BLE immediately after
-3. Verify second relay trigger occurs after 20 seconds (independent operation)
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Multiple Relay Triggering**
-   - This is expected behavior - each scenario operates independently
-   - Multiple scenarios can trigger the relay if their conditions are met
-
-2. **BLE Connection Issues**
-   - Verify BLE configuration in `prj.conf`
-   - Check antenna and power settings
-
-3. **OTA DFU Failures**
-   - Ensure proper partition configuration in `pm_static.yml`
-   - Verify MCUboot configuration
-
-### Debug Logging
-
-Enable debug logging by setting log levels in `prj.conf`:
-```conf
-CONFIG_LOG_DEFAULT_LEVEL=4
-CONFIG_AUTO_RELAY_MANAGER_LOG_LEVEL=4
+# Build with west update
+.\make.bat build -u
 ```
 
-## Contributing
+#### Step 4: Flash Firmware
+```bash
+# Build and flash
+.\make.bat flash
 
-1. Follow Zephyr coding standards
-2. Add comprehensive logging
-3. Test all scenarios thoroughly
-4. Update documentation for new features
+# Flash only (if build exists)
+.\make.bat flashonly
 
-## License
-
-This project is licensed under the Nordic Semiconductor 5-Clause License.
-
-## Version History
-
-- **v2.0** - Complete refactor with auto mode relay logic
-- **v1.x** - Initial implementation with basic BLE functionality
-
-
-How to create a key.pem file:
+# Erase device
+.\make.bat erase
 ```
-1. open the terminal
-2. Navigate to --/ncs/v2.9.2/bootloader/mcuboot/scripts/ directory
-3. run the command python ./imgtool.py keygen -k my_signing_key.pem -t ed25519
-4. Command in step 3 will crate a private pem key with ed25519 encryption into the --/ncs/v2.9.2/bootloader/mcuboot/scripts/ directory
-5. Cut/copy it from there and paste it into the root directory of project.
-6. Update the SB_CONFIG_BOOT_SIGNATURE_KEY_FILE="absolute/path/of/my_signing_key.pem" in sysbuild.conf
-```
+
+### Available Commands:
+
+| Command | Description | Options |
+|---------|-------------|---------|
+| `install` | Install NCS and toolchains | `-n VERSION`, `-f` (force) |
+| `launch` | Launch NCS terminal | `-n VERSION` |
+| `build` | Build firmware | `-b BOARD`, `-t TYPE`, `-n VERSION`, `-u`, `-c`, `-p` |
+| `flash` | Build and flash | `-b BOARD`, `-t TYPE`, `-n VERSION`, `-u` |
+| `flashonly` | Flash existing build | `-b BOARD`, `-t TYPE`, `-n VERSION` |
+| `erase` | Erase device | `-b BOARD`, `-n VERSION` |
+| `clean` | Clean build artifacts | - |
+| `list` | List available toolchains | - |
+
+### Build Options:
+- `-b BOARD`: Target board (default: nrf52dk/nrf52832)
+- `-t TYPE`: Build type: debug, release (default: debug)
+- `-n VERSION`: NCS version (default: v2.9.2)
+- `-u`: Force west workspace update
+- `-c`: Force clean build
+- `-p`: Force pristine build (complete rebuild)
+
+## 3. Contact Information
+
+### Primary Contact:
+- **Project Lead**: [Your Name]
+- **Email**: [your.email@company.com]
+- **Phone**: [Your Phone Number]
+
+### Secondary Contact:
+- **Technical Support**: [Support Email]
+- **Development Team**: [Team Email]
+- **Emergency Contact**: [Emergency Phone]
+
+## 4. Useful Links
+
+### Documentation:
+- [Nordic Connect SDK Documentation](https://developer.nordicsemi.com/nRF_Connect_SDK/doc/latest/nrf/index.html)
+- [Zephyr RTOS Documentation](https://docs.zephyrproject.org/latest/)
+- [nRF52832 Product Page](https://www.nordicsemi.com/Products/nRF52832)
+- [MCUboot Documentation](https://docs.mcuboot.com/)
+
+### Development Tools:
+- [nRF Connect for Desktop](https://www.nordicsemi.com/Software-and-tools/Development-Tools/nRF-Connect-for-desktop)
+- [nRF Command Line Tools](https://www.nordicsemi.com/Software-and-tools/Development-Tools/nRF-Command-Line-Tools)
+- [nRF Connect SDK](https://github.com/nrfconnect/sdk-nrf)
+
+### Hardware:
+- [nRF52DK User Guide](https://infocenter.nordicsemi.com/pdf/nRF52_DK_User_Guide_v1.4.pdf)
+- [nRF52832 Datasheet](https://infocenter.nordicsemi.com/pdf/nRF52832_PS_v1.4.pdf)
+
+### BLE Testing:
+- [nRF Connect Mobile App](https://www.nordicsemi.com/Software-and-tools/Development-Tools/nRF-Connect-for-mobile)
+- [BLE Scanner Apps](https://play.google.com/store/apps/details?id=com.macdom.ble.blescanner)
+
+## 5. Known Issues
+
+### Build Issues:
+1. **"west command not found"**: Run `.\make.bat launch` first to get proper environment
+2. **Build skipping**: Use `.\make.bat build -c` for clean build or `.\make.bat build -p` for pristine build
+3. **Toolchain not found**: Ensure NCS is properly installed with `.\make.bat install`
+
+### Flash Issues:
+1. **Device not found**: Ensure nRF52DK is connected and drivers are installed
+2. **Flash fails**: Try `.\make.bat erase` first, then `.\make.bat flash`
+3. **Permission denied**: Run terminal as administrator
+
+### BLE Issues:
+1. **Device not discoverable**: Check if BLE is enabled in device settings
+2. **Connection fails**: Ensure device is in range and not already connected
+3. **Pairing issues**: Device requires secure pairing with passkey
+
+### Development Issues:
+1. **Code changes not reflected**: Use `.\make.bat build -c` to force clean build
+2. **Logs not visible**: Use `.\make.bat serial` to open serial terminal
+3. **Build takes too long**: Use regular `.\make.bat build` for incremental builds
+
+### Environment Issues:
+1. **NCS version mismatch**: Use `.\make.bat launch -n v2.9.2` to specify version
+2. **Path issues**: Ensure no spaces in project path
+3. **Antivirus interference**: Add project folder to antivirus exclusions
+
+### Troubleshooting:
+- Check `build\zephyr\zephyr.hex` exists after build
+- Verify `merged.hex` is created for flashing
+- Use `.\make.bat list` to see available toolchains
+- Check Windows Event Viewer for driver issues
+
+---
+
+**Note**: This firmware is designed for WeWare AG v3.0 devices. Ensure compatibility before deployment.
+
+**Version**: 3.0  
+**Last Updated**: October 2025  
+**NCS Version**: v2.9.2 (recommended)

@@ -74,15 +74,16 @@ static bool relay_turn_on_internal(event_source_t source)
     }
 
     gpio_pin_set_dt(&scr_realy, 1); 
-    gpio_pin_configure_dt(&boost_enable, GPIO_OUTPUT_HIGH);
+    //gpio_pin_configure_dt(&boost_enable, GPIO_OUTPUT_HIGH);
     gpio_pin_set_dt(&boost_enable, 1);
     k_msleep(1000);
+    gpio_pin_set_dt(&boost_enable, 0);
     // Set boost_enable to high-Z instead of 0
-    int err = gpio_pin_configure_dt(&boost_enable, GPIO_DISCONNECTED);
-    if (err) {
-        LOG_ERR("BOOST GPIO HIGH-Z FAIL (%d)", err);
-        return false;
-    }
+    // int err = gpio_pin_configure_dt(&boost_enable, GPIO_DISCONNECTED);
+    // if (err) {
+    //     LOG_ERR("BOOST GPIO HIGH-Z FAIL (%d)", err);
+    //     return false;
+    // }
 
     // Update device config with relay status and source
     extern terminal_info_t terminal_info;

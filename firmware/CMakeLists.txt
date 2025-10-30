@@ -8,6 +8,12 @@ cmake_minimum_required(VERSION 3.20.0)
 # Add this line to tell the build system to include your overlay file
 set(DTC_OVERLAY_FILE app.overlay)
 
+# Set MCUboot signature key file to use the key from firmware directory
+set(CONFIG_MCUBOOT_SIGNATURE_KEY_FILE "${CMAKE_CURRENT_SOURCE_DIR}/weware_ag3.0_private_key.pem")
+
+# Also set the sysbuild key file path
+set(SB_CONFIG_BOOT_SIGNATURE_KEY_FILE "${CMAKE_CURRENT_SOURCE_DIR}/weware_ag3.0_private_key.pem")
+
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(NONE)
 
@@ -34,11 +40,11 @@ target_sources(app PRIVATE
   src/hardware/pwm.c
   src/hardware/watchdog.c
   
-         # Management modules
-         src/management/event_notify_manager.c
-         src/management/relay_manager.c
-         src/management/siren_manager.c
-         src/management/storage.c
+  # Management modules
+  src/management/event_notify_manager.c
+  src/management/relay_manager.c
+  src/management/siren_manager.c
+  src/management/storage.c
   
   # Utility modules
   src/utils/utils.c
