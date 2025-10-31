@@ -58,28 +58,6 @@ typedef struct {
  */
 storage_result_t storage_init(void);
 
-/**
- * @brief Deinitialize the storage system
- * 
- * @return storage_result_t STORAGE_SUCCESS on success, error code on failure
- */
-storage_result_t storage_deinit(void);
-
-/**
- * @brief Check if storage is initialized and ready
- * 
- * @return true if initialized, false otherwise
- */
-bool storage_is_ready(void);
-
-/**
- * @brief Get storage statistics
- * 
- * @param stats Pointer to storage_stats_t structure to fill
- * @return storage_result_t STORAGE_SUCCESS on success, error code on failure
- */
-storage_result_t storage_get_stats(storage_stats_t *stats);
-
 // ============================================================================
 // GENERIC DATA STORAGE FUNCTIONS
 // ============================================================================
@@ -106,30 +84,6 @@ storage_result_t storage_write(storage_key_t key, const void *data, size_t size,
  */
 storage_result_t storage_read(storage_key_t key, void *data, size_t size, size_t *bytes_read);
 
-/**
- * @brief Check if a key exists in storage
- * 
- * @param key Storage key to check
- * @return true if key exists, false otherwise
- */
-bool storage_exists(storage_key_t key);
-
-/**
- * @brief Delete a key from storage
- * 
- * @param key Storage key to delete
- * @return storage_result_t STORAGE_SUCCESS on success, error code on failure
- */
-storage_result_t storage_delete(storage_key_t key);
-
-/**
- * @brief Get the size of data stored for a key
- * 
- * @param key Storage key
- * @param size Pointer to store the size (can be NULL)
- * @return storage_result_t STORAGE_SUCCESS on success, error code on failure
- */
-storage_result_t storage_get_size(storage_key_t key, size_t *size);
 
 // ============================================================================
 // TYPED STORAGE FUNCTIONS (CONVENIENCE WRAPPERS)
@@ -156,55 +110,10 @@ storage_result_t storage_get_size(storage_key_t key, size_t *size);
 #define storage_read_struct(key, data) \
     storage_read(key, (data), sizeof(*(data)), NULL)
 
-/**
- * @brief Store a string
- * 
- * @param key Storage key
- * @param str String to store (null-terminated)
- * @param verify If true, verify the data after writing
- * @return storage_result_t STORAGE_SUCCESS on success, error code on failure
- */
-storage_result_t storage_write_string(storage_key_t key, const char *str, bool verify);
-
-/**
- * @brief Read a string
- * 
- * @param key Storage key
- * @param buffer Buffer to read into
- * @param buffer_size Size of buffer
- * @return storage_result_t STORAGE_SUCCESS on success, error code on failure
- */
-storage_result_t storage_read_string(storage_key_t key, char *buffer, size_t buffer_size);
-
-/**
- * @brief Store an integer value
- * 
- * @param key Storage key
- * @param value Integer value to store
- * @param verify If true, verify the data after writing
- * @return storage_result_t STORAGE_SUCCESS on success, error code on failure
- */
-storage_result_t storage_write_int(storage_key_t key, int32_t value, bool verify);
-
-/**
- * @brief Read an integer value
- * 
- * @param key Storage key
- * @param value Pointer to store the integer value
- * @return storage_result_t STORAGE_SUCCESS on success, error code on failure
- */
-storage_result_t storage_read_int(storage_key_t key, int32_t *value);
 
 // ============================================================================
 // UTILITY FUNCTIONS
 // ============================================================================
-
-/**
- * @brief Clear all stored data (factory reset)
- * 
- * @return storage_result_t STORAGE_SUCCESS on success, error code on failure
- */
-storage_result_t storage_clear_all(void);
 
 /**
  * @brief Reinitialize storage (recovery from corruption)
@@ -212,21 +121,6 @@ storage_result_t storage_clear_all(void);
  * @return storage_result_t STORAGE_SUCCESS on success, error code on failure
  */
 storage_result_t storage_reinit(void);
-
-/**
- * @brief Defragment storage (optimize space usage)
- * 
- * @return storage_result_t STORAGE_SUCCESS on success, error code on failure
- */
-storage_result_t storage_defragment(void);
-
-/**
- * @brief Get error string for storage result
- * 
- * @param result Storage result code
- * @return const char* Error description string
- */
-const char* storage_error_string(storage_result_t result);
 
 // ============================================================================
 // MODULE-SPECIFIC KEY DEFINITIONS
@@ -266,17 +160,6 @@ int storage_save_device_config(const struct device_config_storage *config);
  */
 int storage_load_device_config(struct device_config_storage *config);
 
-/**
- * @brief Legacy function - use storage_write_struct() instead
- * @deprecated Use storage_write_struct() with appropriate key
- */
-int storage_save_terminal_info(const struct terminal_info *info);
-
-/**
- * @brief Legacy function - use storage_read_struct() instead
- * @deprecated Use storage_read_struct() with appropriate key
- */
-int storage_load_terminal_info(struct terminal_info *info);
 
 #ifdef __cplusplus
 }

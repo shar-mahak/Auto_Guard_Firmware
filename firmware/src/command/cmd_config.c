@@ -3,6 +3,8 @@
 #include "command/cmd_config.h"
 #include "core/terminal_info.h"
 #include "management/storage.h"
+#include "management/relay_manager.h"
+#include "management/siren_manager.h"
 #include "utils/content_data.h"
 #include "utils/utils.h"
 
@@ -86,6 +88,10 @@ uint8_t *handle_mode_automatic(int value, uint8_t *rsp_len)
 uint8_t *handle_mode_service(int value, uint8_t *rsp_len)
 {
     LOG_INF("CFG: Setting mode to SERVICE");
+    
+    // Turn off relay and siren when entering service/maintenance mode
+    relay_turn_off();
+    siren_manager_turn_off();
     
     terminal_info.config.mode_settings.mode = MODE_SERVICE;
     

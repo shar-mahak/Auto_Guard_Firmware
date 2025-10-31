@@ -1,6 +1,7 @@
 #include "communication/ble_manager.h"
 #include "command/cmd_mac.h"
 #include "core/peripheral_info.h"
+#include "core/terminal_info.h"
 #include "management/event_notify_manager.h"
 #include <zephyr/logging/log.h>
 #include <zephyr/bluetooth/gap.h>
@@ -338,6 +339,25 @@ int ble_manager_init(void)
                 err == -ENOMEM ? "NO MEMORY" : "UNKNOWN");
     }
     #endif
+
+    // Set device MAC address to global terminal_info.macid variable
+    bt_addr_le_t addrs[CONFIG_BT_ID_MAX];
+    size_t count = CONFIG_BT_ID_MAX;
+    bt_id_get(addrs, &count);
+    if (count > 0) {
+        // Use the first identity (default)
+        bt_addr_le_t *addr = &addrs[0];
+        memcpy(terminal_info.runtime.macid, addr->a.val, 6);
+        LOG_INF("BLE: DEVICE MAC SET: %02X:%02X:%02X:%02X:%02X:%02X",
+                terminal_info.runtime.macid[0],
+                terminal_info.runtime.macid[1],
+                terminal_info.runtime.macid[2],
+                terminal_info.runtime.macid[3],
+                terminal_info.runtime.macid[4],
+                terminal_info.runtime.macid[5]);
+    } else {
+        LOG_WRN("BLE: FAILED TO GET DEVICE MAC (count=%zu)", count);
+    }
 
     // Generate dynamic device name based on MAC address (after settings are loaded)
     generate_dynamic_device_name(device_name_buffer, sizeof(device_name_buffer), terminal_info.runtime.ble_settings.device_name);

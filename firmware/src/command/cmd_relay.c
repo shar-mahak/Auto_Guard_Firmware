@@ -78,7 +78,7 @@ uint8_t *handle_relay_on(int value, uint8_t *rsp_len)
             current_mode == MODE_MANUAL ? "MANUAL" : "AUTOMATIC");
     
     // Attempt to turn on relay
-    if (!relay_manager_turn_on(EVENT_SOURCE_MANUAL_COMMAND)) {
+    if (!relay_turn_on(EVENT_SOURCE_MANUAL_COMMAND)) {
         LOG_WRN("RLY: Turn on blocked by speed check or error");
         *rsp_len = CONTENT_R_LEN;
         return (uint8_t *)get_content_bytes(CONTENT_ID_CNA_RELAY_ON, rsp_len);
@@ -116,7 +116,7 @@ uint8_t *handle_relay_off(int value, uint8_t *rsp_len)
             current_mode == MODE_MANUAL ? "MANUAL" : "AUTOMATIC");
     
     // Turn off relay
-    relay_manager_turn_off();
+    relay_turn_off();
     
     LOG_INF("RLY: Relay turned off successfully");
     *rsp_len = CONTENT_R_LEN;
@@ -134,7 +134,7 @@ int cmd_relay_init(void)
     LOG_INF("RLY: Initializing relay commands");
     
     // Relay manager handles all hardware initialization
-    int err = relay_manager_init();
+    int err = relay_init();
     if (err) {
         LOG_ERR("RLY: Relay manager initialization failed: %d", err);
         return err;

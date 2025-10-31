@@ -58,18 +58,6 @@ typedef enum {
 int adc_init(void);
 
 /**
- * @brief Read voltage from specified ADC channel
- * 
- * @param[in] ch ADC channel to read from
- * @return Voltage in millivolts on success, negative error code on failure
- * @retval ADC_ERROR_NOT_INITIALIZED if ADC not initialized
- * @retval ADC_ERROR_INVALID_CHANNEL if channel number is invalid
- * @retval ADC_ERROR_READ_FAILED if ADC read operation fails
- * @retval ADC_ERROR_CONVERSION_FAILED if raw to mV conversion fails
- */
-int32_t adc_read_channel(adc_channel_t ch);
-
-/**
  * @brief Update all ADC readings in terminal_info
  * 
  * This function reads all ADC channels and updates the corresponding
@@ -78,21 +66,6 @@ int32_t adc_read_channel(adc_channel_t ch);
  * @return 0 on success, negative error code on failure
  */
 int adc_update_terminal_info(void);
-
-/**
- * @brief Validate ADC channel number
- * 
- * @param[in] ch Channel number to validate
- * @return true if channel is valid, false otherwise
- */
-bool adc_is_channel_valid(adc_channel_t ch);
-
-/**
- * @brief Check if ADC is initialized and ready
- * 
- * @return true if ADC is initialized, false otherwise
- */
-bool adc_is_initialized(void);
 
 #ifdef __cplusplus
 }

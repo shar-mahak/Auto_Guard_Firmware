@@ -3,7 +3,7 @@
 
 // Content data structures and function prototypes
 
-#define CONTENT_R_LEN 12  // Maximum content length for byte array conversion
+#define CONTENT_R_LEN 24  // Maximum content length for byte array conversion
 
 // Content ID enumeration for efficient string-to-byte conversion
 typedef enum {

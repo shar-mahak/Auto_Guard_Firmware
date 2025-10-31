@@ -79,21 +79,16 @@ int adc_init(void)
 // ADC HELPER FUNCTIONS
 // ============================================================================
 
-bool adc_is_channel_valid(adc_channel_t ch)
+static bool adc_is_channel_valid(adc_channel_t ch)
 {
     return (ch < ADC_CHANNEL_COUNT);
-}
-
-bool adc_is_initialized(void)
-{
-    return adc_initialized;
 }
 
 // ============================================================================
 // ADC MAIN FUNCTIONS
 // ============================================================================
 
-int32_t adc_read_channel(adc_channel_t ch)
+static int32_t adc_read_channel(adc_channel_t ch)
 {
     int err;
     int32_t val_mv;
@@ -123,6 +118,9 @@ int32_t adc_read_channel(adc_channel_t ch)
         LOG_WRN("Raw to mV conversion failed for channel %d", ch);
         return ADC_ERROR_CONVERSION_FAILED;
     }
+
+    /* Apply gain factor to get final voltage */
+    val_mv = (val_mv * ADC_GAIN) / 1000;  // ADC_GAIN (62) represents gain factor, multiply then divide by 1000
 
     /* Validate voltage range */
     if (val_mv < ADC_MIN_MV || val_mv > ADC_MAX_MV) {

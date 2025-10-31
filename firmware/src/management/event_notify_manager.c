@@ -1,4 +1,5 @@
 #include "management/event_notify_manager.h"
+#include "management/relay_manager.h"
 #include "core/terminal_info.h"
 #include "core/peripheral_info.h"
 #include <zephyr/logging/log.h>
@@ -179,15 +180,14 @@ static void process_charge_on_event(void)
     // Use global terminal_info configuration
     
     // Check if relay was triggered by auto logic and turn it off
-    if (terminal_info.config.relay_settings.relay_status && 
-        (terminal_info.config.relay_settings.relay_triggered_mode == RELAY_TRIGGER_AUTO_CHARGE_OFF_3X ||
-         terminal_info.config.relay_settings.relay_triggered_mode == RELAY_TRIGGER_AUTO_CHARGE_BLE ||
-         terminal_info.config.relay_settings.relay_triggered_mode == RELAY_TRIGGER_AUTO_SIM_REMOVE)) {
+    // relay_turn_off() handles all cases: pending flag, hardware state, and storage
+    if (terminal_info.config.relay_settings.relay_triggered_mode == RELAY_TRIGGER_AUTO_CHARGE_OFF_3X ||
+        terminal_info.config.relay_settings.relay_triggered_mode == RELAY_TRIGGER_AUTO_CHARGE_BLE ||
+        terminal_info.config.relay_settings.relay_triggered_mode == RELAY_TRIGGER_AUTO_SIM_REMOVE) {
         notify_relay_turn_off();
     }
     
     // Check if siren is on and turn it off (siren doesn't have trigger mode tracking)
-    extern terminal_info_t terminal_info;
     if (terminal_info.runtime.siron_status) {
         notify_siren_turn_off();
     }
@@ -266,6 +266,11 @@ static void process_sim_inserted_event(void)
  */
 static void process_packet_received_event(void)
 {
+    // Always attempt relay restoration when packet is received (if pending)
+    // This handles speed validation for pending relay restore
+    relay_restore_if_valid();
+    
+    // Continue with SIM monitoring logic (only in automatic mode)
     if (!is_automatic_mode()) {
         return;
     }

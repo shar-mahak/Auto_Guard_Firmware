@@ -8,6 +8,7 @@
 #include "utils/input_validation.h"
 
 #include <zephyr/logging/log.h>
+#include <zephyr/kernel.h>
 #include <string.h>
 
 // --- Protocol Constants ---
@@ -66,6 +67,7 @@ static void handle_gw_health_packet(const uint8_t *data, uint16_t data_len, uint
     memcpy(peripheral_info.imei, &data[OFFSET_IMEI], IMEI_LENGTH);
     peripheral_info.status = data[OFFSET_STATUS];
     peripheral_info.speed = data[OFFSET_SPEED];
+    peripheral_info.speed_last_update_ms = k_uptime_get();  // Update speed timestamp
     
     // Parse status byte according to protocol specification
     // Bit 2: Tamper (Normal/Triggered)
@@ -79,9 +81,6 @@ static void handle_gw_health_packet(const uint8_t *data, uint16_t data_len, uint
             tamper_status ? "TRIGGERED" : "NORMAL",
             charge_status ? "ON" : "OFF",
             acc_status ? "HIGH" : "LOW");
-
-    // Notify event manager about packet received (for SIM monitoring)
-    event_notify_manager_process_event(EVENT_TYPE_PACKET_RECEIVED, NULL);
 
     // Build health packet response content using dedicated function
     uint8_t health_content[17]; // Buffer for health content
@@ -152,8 +151,37 @@ static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_
     
     uint8_t cmd_response_len = 0;
     uint8_t *cmd_response_content = process_cmd(command_str, &cmd_response_len);
+    
+    if (!cmd_response_content || cmd_response_len == 0) {
+        LOG_ERR("PKT: CMD RESPONSE INVALID");
+        return;
+    }
+    
+    // Build command response with device MAC prepended (per protocol specification)
+    // Format: MAC(6 bytes) + command response content
+    static uint8_t cmd_response_with_mac[30]; // MAC(6) + max response(24)
+    uint8_t cmd_response_with_mac_len = 0;
+    
+    // Prepend device MAC address (not the connected device MAC)
+    memcpy(&cmd_response_with_mac[cmd_response_with_mac_len], terminal_info.runtime.macid, MAC_LENGTH);
+    cmd_response_with_mac_len += MAC_LENGTH;
+    
+    // Append command response content
+    if (MAC_LENGTH + cmd_response_len <= sizeof(cmd_response_with_mac)) {
+        memcpy(&cmd_response_with_mac[cmd_response_with_mac_len], cmd_response_content, cmd_response_len);
+        cmd_response_with_mac_len += cmd_response_len;
+        
+        LOG_INF("PKT: CMD RESP - DEV MAC: %02X%02X%02X%02X%02X%02X, CONTENT LEN: %d",
+                terminal_info.runtime.macid[0], terminal_info.runtime.macid[1],
+                terminal_info.runtime.macid[2], terminal_info.runtime.macid[3],
+                terminal_info.runtime.macid[4], terminal_info.runtime.macid[5],
+                cmd_response_len);
+    } else {
+        LOG_ERR("PKT: CMD RESP BUFFER OVERFLOW");
+        return;
+    }
 
-    *response_packet = get_response_packet(PACKET_TYPE_COMMAND, cmd_response_content, cmd_response_len, response_packet_len);
+    *response_packet = get_response_packet(PACKET_TYPE_COMMAND, cmd_response_with_mac, cmd_response_with_mac_len, response_packet_len);
 }
 
 
@@ -217,6 +245,8 @@ void packet_parser(const uint8_t *data, uint16_t data_len, uint8_t **response_pa
     switch (packet_type) {
         case PACKET_TYPE_GW_HEALTH:
             handle_gw_health_packet(data, data_len, response_packet, response_packet_len);
+            // Notify event manager about packet received (for SIM monitoring and relay restoration)
+            event_notify_manager_process_event(EVENT_TYPE_PACKET_RECEIVED, NULL);
             break;
 
         case PACKET_TYPE_COMMAND:

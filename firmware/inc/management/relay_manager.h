@@ -18,7 +18,7 @@ extern "C" {
  * 
  * @return 0 on success, negative error code on failure
  */
-int relay_manager_init(void);
+int relay_init(void);
 
 /**
  * @brief Turn ON the relay with specified source
@@ -26,25 +26,30 @@ int relay_manager_init(void);
  * @param source The source that triggered the relay
  * @return true if successful, false if failed (e.g., speed check)
  */
-bool relay_manager_turn_on(event_source_t source);
+bool relay_turn_on(event_source_t source);
 
 /**
  * @brief Turn OFF the relay
  */
-void relay_manager_turn_off(void);
+void relay_turn_off(void);
 
 /**
- * @brief Check if speed allows relay operation
+ * @brief Check if speed is valid for relay operation
+ * Checks both time validity (within 20 seconds) and speed threshold (< 10 km/h)
  * 
- * @return true if speed is below threshold, false if speed is too high
+ * @return true if speed is valid (recent update and below threshold), false otherwise
  */
-bool relay_manager_speed_check(void);
-
+bool relay_is_speed_valid(void);
 
 /**
- * @brief Turn off relay (callback for event_notify_manager)
+ * @brief Attempt to restore relay state from storage if speed is valid
+ * This is called after speed information is received from connected device.
+ * 
+ * @return true if relay was restored, false otherwise
  */
-void relay_manager_turn_off_callback(void);
+bool relay_restore_if_valid(void);
+
+
 
 // ============================================================================
 // UTILITY FUNCTIONS
@@ -57,17 +62,17 @@ void relay_manager_turn_off_callback(void);
  * 
  * @return true if any auto relay timer is active, false otherwise
  */
-bool relay_manager_is_auto_active(void);
+bool relay_is_auto_active(void);
 
 /**
  * @brief Cancel any pending auto relay timers
  */
-void relay_manager_cancel_auto_timers(void);
+void relay_cancel_auto_timers(void);
 
 /**
  * @brief Reset all relay manager state
  */
-void relay_manager_reset_state(void);
+void relay_reset_state(void);
 
 /**
  * @brief Get human-readable string for relay trigger mode

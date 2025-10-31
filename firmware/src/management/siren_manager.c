@@ -40,6 +40,9 @@ static const struct gpio_dt_spec siren = GPIO_DT_SPEC_GET(DT_ALIAS(siren), gpios
 static bool siren_timer_active = false;  // Is the 2-minute timer running?
 static int64_t siren_timer_start_time = 0;  // When did the timer start?
 
+// Mutex for synchronizing siren operations (prevent race conditions)
+static struct k_mutex siren_operation_mutex;
+
 // ============================================================================
 // EXTERNAL REFERENCES
 // ============================================================================
@@ -78,34 +81,54 @@ int siren_manager_init(void)
     }
     
     siren_manager_reset_state();
+    
+    // Initialize mutex for siren operations synchronization
+    k_mutex_init(&siren_operation_mutex);
+    
     LOG_INF("Siren Manager: OK");
     return 0;
 }
 
 bool siren_manager_turn_on(event_source_t source)
 {
-    LOG_INF("Turning on siren with source: %s", event_source_to_string(source));
+    LOG_INF("SIREN: TRY ON (%s)", event_source_to_string(source));
+
+    // Acquire mutex to prevent race conditions with simultaneous operations
+    if (k_mutex_lock(&siren_operation_mutex, K_NO_WAIT) != 0) {
+        LOG_WRN("SIREN: Operation in progress, skipping duplicate turn-on request");
+        return false;
+    }
+
+    // Check if siren is already ON (idempotent operation)
+    extern terminal_info_t terminal_info;
+    if (terminal_info.runtime.siron_status == SIRON_STATUS_ON) {
+        LOG_INF("SIREN: Already ON, ignoring duplicate request");
+        k_mutex_unlock(&siren_operation_mutex);
+        return true; // Return true since siren is already in desired state
+    }
 
     if (!device_is_ready(siren.port)) {
-        LOG_ERR("Siren device not ready");
+        LOG_ERR("SIREN: Device not ready");
+        k_mutex_unlock(&siren_operation_mutex);
         return false;
     }
 
     int err = gpio_pin_set_dt(&siren, 1);
     if (err) {
-        LOG_ERR("Failed to set siren GPIO: %d", err);
+        LOG_ERR("SIREN: Failed to set GPIO: %d", err);
+        k_mutex_unlock(&siren_operation_mutex);
         return false;
     }
 
     // Update device runtime with siren status and source
-    extern terminal_info_t terminal_info;
     terminal_info.runtime.siron_status = SIRON_STATUS_ON;
     // Note: We could add a siren_triggered_mode field to terminal_info if needed
     
     // Start the 2-minute auto-off timer
     siren_timer_active = true;
     siren_timer_start_time = k_uptime_get();
-    LOG_INF("Siren 2-minute timer started");
+    
+    k_mutex_unlock(&siren_operation_mutex);
     
     LOG_INF("SIREN: ON (%s)", event_source_to_string(source));
     return true;
@@ -113,23 +136,39 @@ bool siren_manager_turn_on(event_source_t source)
 
 void siren_manager_turn_off(void)
 {
+    // Acquire mutex to prevent race conditions with simultaneous operations
+    if (k_mutex_lock(&siren_operation_mutex, K_NO_WAIT) != 0) {
+        LOG_WRN("SIREN: Operation in progress, skipping turn-off request");
+        return;
+    }
+
+    // Check if siren is already OFF (idempotent operation)
+    extern terminal_info_t terminal_info;
+    if (terminal_info.runtime.siron_status == SIRON_STATUS_OFF) {
+        LOG_INF("SIREN: Already OFF, ignoring duplicate request");
+        k_mutex_unlock(&siren_operation_mutex);
+        return;
+    }
+
     if (!device_is_ready(siren.port)) {
-        LOG_ERR("Siren device not ready");
+        LOG_ERR("SIREN: Device not ready");
+        k_mutex_unlock(&siren_operation_mutex);
         return;
     }
 
     int err = gpio_pin_set_dt(&siren, 0);
     if (err) {
-        LOG_ERR("Failed to clear siren GPIO: %d", err);
+        LOG_ERR("SIREN: Failed to clear GPIO: %d", err);
+        k_mutex_unlock(&siren_operation_mutex);
         return;
     }
 
-    extern terminal_info_t terminal_info;
     terminal_info.runtime.siron_status = SIRON_STATUS_OFF;
     
     // Stop the 2-minute auto-off timer
     siren_timer_active = false;
-    LOG_INF("Siren 2-minute timer stopped");
+    
+    k_mutex_unlock(&siren_operation_mutex);
     
     LOG_INF("SIREN: OFF");
 }
@@ -162,16 +201,32 @@ void siren_manager_process_auto_logic(void)
         return; // Only process in automatic mode
     }
     
-    int64_t now = k_uptime_get();
+    // Try to acquire mutex (non-blocking) to check timer state
+    if (k_mutex_lock(&siren_operation_mutex, K_NO_WAIT) != 0) {
+        // Operation in progress, skip timer check this iteration
+        return;
+    }
     
-    // Process 2-minute auto-off timer
-    if (siren_timer_active && siren_manager_is_on()) {
-        int64_t elapsed = now - siren_timer_start_time;
-        
-        if (elapsed >= SIREN_AUTO_OFF_TIMEOUT_MS) {
-            LOG_INF("Siren 2-minute timer expired - turning off siren automatically");
-            siren_manager_turn_off();
+    // Check timer state while holding mutex (read timer_start_time atomically)
+    bool timer_expired = false;
+    if (siren_timer_active) {
+        extern terminal_info_t terminal_info;
+        if (terminal_info.runtime.siron_status == SIRON_STATUS_ON) {
+            int64_t now = k_uptime_get();
+            int64_t elapsed = now - siren_timer_start_time; // Read while holding mutex
+            
+            if (elapsed >= SIREN_AUTO_OFF_TIMEOUT_MS) {
+                timer_expired = true;
+            }
         }
+    }
+    
+    k_mutex_unlock(&siren_operation_mutex);
+    
+    // If timer expired, call turn_off (which will acquire mutex internally)
+    if (timer_expired) {
+        LOG_INF("SIREN: 2-minute timer expired - turning off automatically");
+        siren_manager_turn_off();
     }
 }
 

@@ -47,11 +47,20 @@ typedef enum {
 
 /**
  * @brief Device Configuration Storage (modular structure for persistent storage)
+ * 
+ * @note This structure is packed to ensure reliable binary read/write operations
+ *       with NVS storage. Without packing, compiler padding may cause corruption.
+ *       Fields are ordered to ensure uint32_t alignment (ble_passkey at offset 0).
  */
-typedef struct {
+typedef struct __attribute__((packed)) {
+    // BLE Security Settings (placed first for uint32_t alignment)
+    struct {
+        uint32_t ble_passkey;       /**< BLE passkey for authentication (4-byte aligned at offset 0) */
+        bool ble_security_enabled;  /**< Enable/disable BLE security and whitelisting */
+    } ble_security_settings;
+    
     // Device Identity Settings
     struct {
-        uint8_t macid[6];           /**< Device MAC address */
         uint8_t whitelisted_mac[6]; /**< BLE whitelisted MAC address */
     } identity_settings;
     
@@ -64,13 +73,8 @@ typedef struct {
     struct {
         uint8_t relay_status;       /**< Current relay state */
         uint8_t relay_triggered_mode; /**< How relay was triggered */
+        bool relay_on_pending;      /**< Relay ON pending restore (waiting for valid speed), default: false */
     } relay_settings;
-    
-    // BLE Security Settings
-    struct {
-        uint32_t ble_passkey;       /**< BLE passkey for authentication */
-        bool ble_security_enabled;  /**< Enable/disable BLE security and whitelisting */
-    } ble_security_settings;
     
     // Auto Relay Logic Settings
     struct {
@@ -135,6 +139,7 @@ typedef struct {
     } device_manager_settings;
     
     // Runtime Data Fields
+    uint8_t macid[6];                      /**< Device MAC address (from BLE stack) */
     bool ignition_status;                  /**< Current ignition status */
     uint32_t power_in_voltage;             /**< Power input voltage in mV */
     uint32_t int_batt_voltage;             /**< Internal battery voltage in mV */
@@ -152,10 +157,15 @@ typedef struct {
 
 /**
  * @brief Default device configuration storage
+ * 
+ * @note Field order matches structure layout for clarity
  */
 #define DEVICE_CONFIG_STORAGE_DEFAULT { \
+    .ble_security_settings = { \
+        .ble_passkey = DEFAULT_PASSKEY, \
+        .ble_security_enabled = false \
+    }, \
     .identity_settings = { \
-        .macid = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, \
         .whitelisted_mac = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00} \
     }, \
     .mode_settings = { \
@@ -163,11 +173,8 @@ typedef struct {
     }, \
     .relay_settings = { \
         .relay_status = 0, /* RELAY_STATUS_OFF */ \
-        .relay_triggered_mode = 0 /* RELAY_TRIGGER_NONE */ \
-    }, \
-    .ble_security_settings = { \
-        .ble_passkey = DEFAULT_PASSKEY, \
-        .ble_security_enabled = false \
+        .relay_triggered_mode = 0, /* RELAY_TRIGGER_NONE */ \
+        .relay_on_pending = false \
     }, \
     .auto_relay_settings = { \
         .auto_relay_charge_off_3x = true, \
@@ -216,6 +223,7 @@ typedef struct {
         .status_print_interval_ms = TIMEOUT_30_SEC, /* 30 seconds */ \
         .enable_periodic_status = true \
     }, \
+    .macid = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, \
     .ignition_status = false, \
     .power_in_voltage = 0, \
     .int_batt_voltage = 0, \

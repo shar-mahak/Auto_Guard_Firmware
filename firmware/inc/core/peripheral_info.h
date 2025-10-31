@@ -9,6 +9,7 @@ typedef struct {
     uint8_t ble_connected;
     uint8_t charger_connected;
     uint8_t ignition_status;
+    uint32_t speed_last_update_ms;  /**< Timestamp (uptime in ms) when speed was last updated */
 } peripheral_info_t;  // Removed packed attribute to prevent unaligned access
 
 // ============================================================================
@@ -25,7 +26,8 @@ typedef struct {
     .chargoff_count = 0, \
     .ble_connected = 0, \
     .charger_connected = 0, \
-    .ignition_status = 0 \
+    .ignition_status = 0, \
+    .speed_last_update_ms = 0 \
 }
 
 // Global instance declaration

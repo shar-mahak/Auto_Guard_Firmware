@@ -5,7 +5,7 @@
 #include <zephyr/logging/log.h>
 #include <string.h>
 
-#define MAX_RESPONSE_LEN 32  // Reduced for RAM optimization
+#define MAX_RESPONSE_LEN 40  // Header(2) + Type(1) + Len(1) + Content(30) + CRC(2) + Stop(2) = 38, rounded to 40
 #define PACKET_HEADER_LEN 2
 #define PACKET_TYPE_LEN 1
 #define PACKET_LENGTH_LEN 1
@@ -50,7 +50,7 @@ uint8_t build_health_response_content(uint8_t *content_buffer, uint8_t buffer_si
     uint8_t index = 0;
     
     // Add MAC ID (6 bytes)
-    memcpy(&content_buffer[index], terminal_info.config.identity_settings.macid, 6);
+    memcpy(&content_buffer[index], terminal_info.runtime.macid, 6);
     index += 6;
     
     // Build sensor_status byte according to protocol specification:
@@ -132,9 +132,9 @@ uint8_t build_health_response_content(uint8_t *content_buffer, uint8_t buffer_si
     content_buffer[index++] = sensor_status_ext;
     
     LOG_INF("HEALTH: MAC=%02X%02X%02X%02X%02X%02X, SENSOR=0x%02X, DATA0=0x%02X, DATA1=0x%02X, DATA2=0x%04X, DATA3=0x%04X, DATA4=0x%04X, HW=0x%02X, FW=0x%02X, EXT=0x%02X",
-            terminal_info.config.identity_settings.macid[0], terminal_info.config.identity_settings.macid[1],
-            terminal_info.config.identity_settings.macid[2], terminal_info.config.identity_settings.macid[3],
-            terminal_info.config.identity_settings.macid[4], terminal_info.config.identity_settings.macid[5],
+            terminal_info.runtime.macid[0], terminal_info.runtime.macid[1],
+            terminal_info.runtime.macid[2], terminal_info.runtime.macid[3],
+            terminal_info.runtime.macid[4], terminal_info.runtime.macid[5],
             sensor_status, data_0, data_1, data_2, data_3, data_4, hwversion, fwversion, sensor_status_ext);
     
     return index; // Return actual content size

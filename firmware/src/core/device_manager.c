@@ -133,7 +133,7 @@ device_init_result_t device_manager_init(void)
     }
 
     // Step 8: Initialize relay manager (CRITICAL for relay functionality)
-    err = relay_manager_init();
+    err = relay_init();
     if (err) {
         LOG_ERR("DM: RELAY MANAGER FAIL (%d)", err);
         result.failed_modules.relay_manager_init_failed = true;
@@ -151,7 +151,7 @@ device_init_result_t device_manager_init(void)
     }
 
     // Step 10: Register callbacks (CRITICAL for auto relay functionality)
-    err = event_notify_manager_register_relay_callbacks(relay_manager_turn_on, relay_manager_turn_off_callback);
+    err = event_notify_manager_register_relay_callbacks(relay_turn_on, relay_turn_off);
     if (err) {
         LOG_ERR("DM: RELAY CALLBACKS FAIL (%d)", err);
         result.failed_modules.relay_callbacks_failed = true;
@@ -176,7 +176,7 @@ device_init_result_t device_manager_init(void)
         result.success = false;
     }
 
-    // Step 11: Initialize GATT service (CRITICAL for BLE communication)
+    // Step 12: Initialize GATT service (CRITICAL for BLE communication)
     err = gatt_svc_init();
     if (err) {
         LOG_ERR("DM: GATT SERVICE FAIL (%d)", err);
@@ -185,7 +185,7 @@ device_init_result_t device_manager_init(void)
         result.success = false;
     }
 
-    // Step 12: Initialize command handlers (non-critical)
+    // Step 13: Initialize command handlers (non-critical)
     cmd_siron_init();
     
     err = cmd_relay_init();
@@ -351,10 +351,16 @@ void device_manager_print_status(void)
         case 2: mode_str = "SVC"; break;
     }
     
-    // Relay Status
+    // Relay Status - Show values directly from storage
     const char* relay_status = terminal_info.config.relay_settings.relay_status ? "ON" : "OFF";
+    
+    // Relay mode - from storage configuration
     const char* relay_mode = terminal_info.config.relay_settings.relay_status ? 
         (terminal_info.config.mode_settings.mode == 1 ? "AUTO" : "MAN") : "OFF";
+    
+    // Relay pending state info
+    const char* relay_pending_info = terminal_info.config.relay_settings.relay_on_pending ? 
+        (relay_is_speed_valid() ? "PEND/SPDOK" : "PEND/NO_SPD") : "NONE";
     
     // Siren Status
     const char* siren_status = terminal_info.runtime.siron_status ? "ON" : "OFF";
@@ -366,16 +372,22 @@ void device_manager_print_status(void)
             ble_manager_get_device_name(),                    // BN: Device name
             device_manager_get_uptime_ms(),                   // UT: Uptime (ms)
             mode_str,                                         // MD: Mode (MAN/AUTO/SVC)
-            terminal_info.config.identity_settings.macid[0], terminal_info.config.identity_settings.macid[1], terminal_info.config.identity_settings.macid[2],  // MAC: Device MAC
-            terminal_info.config.identity_settings.macid[3], terminal_info.config.identity_settings.macid[4], terminal_info.config.identity_settings.macid[5],
+            terminal_info.runtime.macid[0], terminal_info.runtime.macid[1], terminal_info.runtime.macid[2],  // MAC: Device MAC
+            terminal_info.runtime.macid[3], terminal_info.runtime.macid[4], terminal_info.runtime.macid[5],
             terminal_info.config.identity_settings.whitelisted_mac[0], terminal_info.config.identity_settings.whitelisted_mac[1], terminal_info.config.identity_settings.whitelisted_mac[2],  // WMAC: Whitelisted MAC
             terminal_info.config.identity_settings.whitelisted_mac[3], terminal_info.config.identity_settings.whitelisted_mac[4], terminal_info.config.identity_settings.whitelisted_mac[5]
     );
     
-    LOG_INF("STATUS|RL:%s|RM:%s/%s|SR:%s/%s|IG:%s|PV:%u|IB:%u|IV:%u|OV:%u|BV:%u|RS:%d",
-            relay_status,                                     // RL: Relay status (ON/OFF)
-            relay_mode,                                       // RM: Relay mode (AUTO/MAN/OFF)
-            relay_trigger_mode_to_string((relay_trigger_mode_t)terminal_info.config.relay_settings.relay_triggered_mode), // Relay trigger mode
+    // Prepare relay mode string with trigger mode
+    char relay_mode_full[16] = {0};
+    snprintf(relay_mode_full, sizeof(relay_mode_full), "%s/%s", 
+             relay_mode,
+             relay_trigger_mode_to_string((relay_trigger_mode_t)terminal_info.config.relay_settings.relay_triggered_mode));
+    
+    LOG_INF("STATUS|RL:%s|RM:%s|RP:%s|SR:%s/%s|IG:%s|PV:%u|IB:%u|IV:%u|OV:%u|BV:%u|RS:%d",
+            relay_status,                                     // RL: Relay status from storage (ON/OFF)
+            relay_mode_full,                                  // RM: Relay mode/Mode (AUTO/MAN/trigger mode)
+            relay_pending_info,                               // RP: Relay pending info (NONE/PEND/SPDOK/PEND/NO_SPD)
             siren_status,                                     // SR: Siren status (ON/OFF)
             siren_mode,                                       // Siren mode (AUTO/MAN/OFF)
             terminal_info.runtime.ignition_status ? "ON" : "OFF",     // IG: Ignition status
