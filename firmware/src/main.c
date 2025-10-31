@@ -2,6 +2,7 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/reboot.h>
 #include "core/device_manager.h"
+#include "core/version_api.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
@@ -33,6 +34,7 @@ static void wait_and_reboot(const char* failure_reason)
 
 int main(void)
 {
+    firmware_version_print();
     LOG_INF("AG v3.0 START");
     
     // Initialize device manager (handles storage, terminal_info, and all subsystems)

@@ -174,8 +174,11 @@ if "%UPDATE_WEST%"=="1" (
 )
 
 
-REM Handle build vs flash-only actions
-if "%ACTION%"=="flash" (
+REM Handle build vs flash vs erase actions
+if "%ACTION%"=="erase" (
+    REM Erase action - skip build, go straight to erase
+    goto :erase_action
+) else if "%ACTION%"=="flash" (
     if exist "build\merged.hex" (
         echo Build exists, flashing...
     ) else (
@@ -187,7 +190,9 @@ if "%ACTION%"=="flash" (
             exit /b 1
         )
     )
+    goto :flash_action
 ) else (
+    REM Build action
     if defined FORCE_CLEAN (
         echo Cleaning previous build...
         if exist "build" rmdir /s /q "build" >nul 2>&1
@@ -202,29 +207,43 @@ if "%ACTION%"=="flash" (
         echo Error: Build failed
         exit /b 1
     )
+    echo.
+    echo Build completed successfully!
+    goto :end
 )
 
+:flash_action
 echo.
 echo Build completed successfully!
-
-REM Handle flash and erase actions
-if "%ACTION%"=="flash" (
-    echo Flashing device...
-    west flash
-    if errorlevel 1 (
-        echo Error: Flash failed
-        exit /b 1
-    )
-    echo Flash completed!
-) else if "%ACTION%"=="erase" (
-    echo Erasing device...
-    west flash --erase
-    if errorlevel 1 (
-        echo Error: Erase failed
-        exit /b 1
-    )
-    echo Erase completed!
+echo Flashing device...
+west flash
+if errorlevel 1 (
+    echo Error: Flash failed
+    exit /b 1
 )
+echo Flash completed!
+goto :end
+
+:erase_action
+echo Erasing device (erase only, no flash)...
+echo This will recover and erase all flash memory...
+REM Use nrfjprog --recover to unlock and erase (west flash --erase also flashes)
+where nrfjprog >nul 2>&1
+if errorlevel 1 (
+    echo Error: nrfjprog not found in PATH
+    echo nrfjprog should be available from the NCS toolchain
+    exit /b 1
+)
+REM --recover unlocks access protection and erases all flash memory
+nrfjprog --recover
+if errorlevel 1 (
+    echo Error: Erase/recover failed
+    exit /b 1
+)
+echo Erase completed successfully! Device is now unlocked and erased.
+goto :end
+
+:end
 
 echo.
 echo ==========================================

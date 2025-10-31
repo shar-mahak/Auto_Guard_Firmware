@@ -27,18 +27,7 @@ typedef struct {
 
 // --- Public Functions ---
 
-/**
- * @brief Find command entry by name
- * @param cmd_str Command string to search for
- * @return Pointer to command entry or NULL if not found
- */
 const command_entry_t *get_command_entry(const char *cmd_str);
-
-/**
- * @brief Get total number of registered commands
- * @return Number of commands in the table
- */
-size_t get_command_count(void);
 
 #ifdef __cplusplus
 }

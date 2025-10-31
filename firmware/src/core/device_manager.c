@@ -4,6 +4,7 @@
 #include "management/storage.h"
 #include "core/terminal_info.h"
 #include "core/peripheral_info.h"
+#include "core/version_api.h"
 // mode_manager removed - mode management now in terminal_info
 #include "management/event_notify_manager.h"
 #include "management/relay_manager.h"
@@ -213,6 +214,9 @@ device_init_result_t device_manager_init(void)
             LOG_ERR("DM: WATCHDOG POST-FEED FAIL (%d)", err);
         }
     }
+    
+    // Print version information
+    firmware_version_print();
     
     // Print terminal info status after full initialization
     device_manager_print_status();

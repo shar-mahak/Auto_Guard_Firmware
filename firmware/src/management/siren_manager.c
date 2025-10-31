@@ -230,18 +230,6 @@ void siren_manager_process_auto_logic(void)
     }
 }
 
-// ============================================================================
-// UTILITY FUNCTIONS
-// ============================================================================
-
-bool siren_manager_is_timer_active(void)
-{
-    return siren_timer_active;
-}
-
-// Note: Using event_source_to_string() from event_notify_manager.h
-// Note: siren_manager_turn_on() is used directly as callback (no conversion needed)
-
 void siren_manager_turn_off_callback(void)
 {
     siren_manager_turn_off();

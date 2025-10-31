@@ -71,12 +71,6 @@ void siren_manager_process_auto_logic(void);
  */
 void siren_manager_reset_state(void);
 
-/**
- * @brief Check if siren timer is currently active
- * 
- * @return true if siren timer is active, false otherwise
- */
-bool siren_manager_is_timer_active(void);
 
 #ifdef __cplusplus
 }

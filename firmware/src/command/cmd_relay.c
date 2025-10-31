@@ -120,7 +120,7 @@ uint8_t *handle_relay_off(int value, uint8_t *rsp_len)
     
     LOG_INF("RLY: Relay turned off successfully");
     *rsp_len = CONTENT_R_LEN;
-    return (uint8_t *)get_content_bytes(CONTENT_ID_IGN_OFF, rsp_len);
+    return (uint8_t *)get_content_bytes(CONTENT_ID_IGN_ON, rsp_len);
 }
 
 // --- Initialization ---

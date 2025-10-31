@@ -122,6 +122,16 @@ storage_result_t storage_read(storage_key_t key, void *data, size_t size, size_t
  */
 storage_result_t storage_reinit(void);
 
+/**
+ * @brief Erase all storage data by erasing the entire flash partition
+ * 
+ * This function completely erases the storage partition and reinitializes it.
+ * Use with caution - all stored data will be lost.
+ * 
+ * @return storage_result_t STORAGE_SUCCESS on success, error code on failure
+ */
+storage_result_t storage_erase_all(void);
+
 // ============================================================================
 // MODULE-SPECIFIC KEY DEFINITIONS
 // ============================================================================

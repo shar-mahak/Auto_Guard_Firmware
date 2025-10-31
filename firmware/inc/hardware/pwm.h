@@ -50,21 +50,6 @@ int pwm_init(void);
  */
 int pwm_set_duty_cycle(uint8_t duty_cycle);
 
-/**
- * @brief Check if PWM is initialized and ready
- * 
- * @return true if PWM is initialized, false otherwise
- */
-bool pwm_is_initialized(void);
-
-/**
- * @brief Validate duty cycle value
- * 
- * @param[in] duty_cycle Duty cycle to validate
- * @return true if duty cycle is valid, false otherwise
- */
-bool pwm_is_duty_cycle_valid(uint8_t duty_cycle);
-
 #ifdef __cplusplus
 }
 #endif

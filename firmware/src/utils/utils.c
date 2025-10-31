@@ -1,41 +1,29 @@
 #include "utils/utils.h"
 #include <string.h>
-#include "core/terminal_info.h"  // For IMEI_LEN
-#include "utils/content_data.h"   // For content_id_t
+#include "core/terminal_info.h"
+#include "utils/content_data.h"
 
 bool is_imei_set(const uint8_t *imei) {
-    if (!imei) {
-        return false;
-    }
-    // Safe byte-by-byte comparison to avoid unaligned access
+    if (!imei) return false;
     for (int i = 0; i < IMEI_LEN; i++) {
-        if (imei[i] != 0) {
-            return true;
-        }
+        if (imei[i] != 0) return true;
     }
     return false;
 }
 
 bool is_mac_set(const uint8_t *mac) {
-    if (!mac) {
-        return false;
-    }
-    // Safe byte-by-byte comparison to avoid unaligned access
+    if (!mac) return false;
     for (int i = 0; i < MAC_LEN; i++) {
-        if (mac[i] != 0) {
-            return true;
-        }
+        if (mac[i] != 0) return true;
     }
     return false;
 }
 
-// Swap endian of uint16_t
 uint16_t swap_uint16_endian(uint16_t val)
 {
     return (val << 8) | (val >> 8);
 }
 
-// Optimized CRC-16 (Modbus) calculation with lookup table stored in flash
 static const uint16_t crc16_table[256] __attribute__((section(".rodata"))) = {
     0x0000, 0xC0C1, 0xC181, 0x0140, 0xC301, 0x03C0, 0x0280, 0xC241,
     0xC601, 0x06C0, 0x0780, 0xC741, 0x0500, 0xC5C1, 0xC481, 0x0440,
@@ -83,51 +71,20 @@ uint16_t generate_packet_CRC_16(const uint8_t *data, uint16_t offset, uint16_t l
     return crc;
 }
 
-// Removed create_subarray function - was causing dynamic allocations
-// Use direct memory access instead where needed
-
-// Generic content string to byte array conversion
-// content_strings array is defined in content_data.c
-
-// Static buffer for converting strings to byte arrays (RAM efficient)
 static uint8_t content_buffer[CONTENT_R_LEN];
 
-/**
- * @brief Generic function to convert string content to byte array for packet response
- * @param content_id Content string identifier (0-18)
- * @param output_len Pointer to store actual output length
- * @return Pointer to byte array buffer, or NULL if invalid content_id
- */
 const uint8_t *get_content_bytes(content_id_t content_id, uint8_t *output_len)
 {
-    if (!output_len || content_id >= CONTENT_ID_COUNT) {
-        return NULL;
-    }
+    if (!output_len || content_id >= CONTENT_ID_COUNT) return NULL;
 
-    // Special case for INFOLOG (binary data)
-    if (content_id == CONTENT_ID_INFOLOG) {
-        static const uint8_t infolog_data[4] = {0x00, 0x00, 0x00, 0x00};
-        *output_len = 4;
-        return infolog_data;
-    }
-
-    // Get string from flash
+    // Direct mapping: enum value N maps to array index N
     const char *str = content_strings[content_id];
-    if (!str) {
-        return NULL;
-    }
+    if (!str) return NULL;
 
-    // Clear buffer
     memset(content_buffer, 0, CONTENT_R_LEN);
-    
-    // Copy string to buffer
     size_t str_len = strlen(str);
-    if (str_len >= CONTENT_R_LEN) {
-        str_len = CONTENT_R_LEN - 1; // Ensure null termination
-    }
-    
+    if (str_len >= CONTENT_R_LEN) str_len = CONTENT_R_LEN - 1;
     memcpy(content_buffer, str, str_len);
     *output_len = str_len;
-    
     return content_buffer;
 }

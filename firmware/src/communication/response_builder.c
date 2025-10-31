@@ -1,6 +1,8 @@
 
 #include "communication/response_builder.h"
 #include "core/terminal_info.h"
+#include "core/version_api.h"
+#include "version.h"
 #include "utils/utils.h"
 #include <zephyr/logging/log.h>
 #include <string.h>
@@ -119,12 +121,12 @@ uint8_t build_health_response_content(uint8_t *content_buffer, uint8_t buffer_si
     content_buffer[index++] = (data_4 >> 8) & 0xFF; // High byte
     content_buffer[index++] = data_4 & 0xFF;         // Low byte
     
-    // hwversion: Hardware version
-    uint8_t hwversion = 0x01; // TODO: Get actual hardware version
+    // hwversion: Hardware version (compact format)
+    uint8_t hwversion = hardware_version_get_compact();
     content_buffer[index++] = hwversion;
     
-    // fwversion: Firmware version
-    uint8_t fwversion = 0x01; // TODO: Get actual firmware version
+    // fwversion: Firmware version (compact format)
+    uint8_t fwversion = firmware_version_get_compact();
     content_buffer[index++] = fwversion;
     
     // sensor_status_ext: Extended sensor status (placeholder)

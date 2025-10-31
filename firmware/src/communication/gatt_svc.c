@@ -12,11 +12,16 @@ LOG_MODULE_REGISTER(gatt_svc, LOG_LEVEL_DBG);
 
 extern terminal_info_t terminal_info;
 
+#include "version.h"
+
 /* Static values for Device Info Service - optimized for flash */
 static const char manufacturer_name[] = "Wheelseye";
 static const char model_number[] = "AG_3.0";
-static const char fw_version[] = "FW_1.0.0";
-static const char hw_version[] = "HW_3.0.0";
+
+// Version strings - use compile-time string literals
+// Note: BT_GATT_SERVICE_DEFINE requires compile-time constants (string literals)
+static const char fw_version_string[] = "FW_" FIRMWARE_VERSION_STRING;
+static const char hw_version_string[] = "HW_" HARDWARE_VERSION_STRING;
 
 /* Notification enabled flag */
 static bool cmd_notify_enabled;
@@ -53,12 +58,12 @@ BT_GATT_SERVICE_DEFINE(device_info_svc,
     BT_GATT_CHARACTERISTIC(BT_UUID_DECLARE_16(GATT_MODEL_FWNAME_UUID),
                            BT_GATT_CHRC_READ,
                            BT_GATT_PERM_READ,
-                           read_device_info, NULL, (void *)fw_version),
+                           read_device_info, NULL, (void *)fw_version_string),
 
     BT_GATT_CHARACTERISTIC(BT_UUID_DECLARE_16(GATT_MODEL_HWNAME_UUID),
                            BT_GATT_CHRC_READ,
                            BT_GATT_PERM_READ,
-                           read_device_info, NULL, (void *)hw_version),
+                           read_device_info, NULL, (void *)hw_version_string),
 );
 
 /* Command Service Declaration */

@@ -15,6 +15,8 @@ LOG_MODULE_REGISTER(storage, LOG_LEVEL_INF);
 // ============================================================================
 
 #define STORAGE_MAX_RETRIES 3
+#define STORAGE_VERIFY_RETRIES 3
+#define STORAGE_VERIFY_DELAY_MS 50  // Delay after write before verify to allow flash to settle
 
 // ============================================================================
 // PRIVATE VARIABLES
@@ -153,9 +155,37 @@ storage_result_t storage_write(storage_key_t key, const void *data, size_t size,
 
     // Verify data if requested
     if (verify) {
-        storage_result_t verify_result = storage_verify_data(key, data, size);
+        // Allow flash to settle before verification
+        k_sleep(K_MSEC(STORAGE_VERIFY_DELAY_MS));
+        
+        // Retry verification multiple times if it fails
+        storage_result_t verify_result = STORAGE_ERROR_VERIFY_FAILED;
+        for (int verify_attempt = 0; verify_attempt < STORAGE_VERIFY_RETRIES; verify_attempt++) {
+            verify_result = storage_verify_data(key, data, size);
+            if (verify_result == STORAGE_SUCCESS) {
+                break;
+            }
+            
+            if (verify_attempt < STORAGE_VERIFY_RETRIES - 1) {
+                LOG_WRN("Storage: VERIFY FAILED key=0x%04X attempt=%d/%d, retrying write+verify", 
+                        key, verify_attempt + 1, STORAGE_VERIFY_RETRIES);
+                
+                // Retry entire write+verify cycle
+                k_sleep(K_MSEC(100)); // Brief delay before retry
+                
+                nvs_delete(&fs, key);
+                ret = nvs_write(&fs, key, data, size);
+                if (ret != (int)size) {
+                    LOG_ERR("Storage: RETRY WRITE FAILED key=0x%04X ret=%d", key, ret);
+                    continue;
+                }
+                
+                k_sleep(K_MSEC(STORAGE_VERIFY_DELAY_MS));
+            }
+        }
+        
         if (verify_result != STORAGE_SUCCESS) {
-            LOG_ERR("Storage: VERIFY FAILED key=0x%04X", key);
+            LOG_ERR("Storage: VERIFY FAILED key=0x%04X after %d attempts", key, STORAGE_VERIFY_RETRIES);
             return verify_result;
         }
     }
@@ -204,6 +234,51 @@ storage_result_t storage_reinit(void)
     return storage_init();
 }
 
+storage_result_t storage_erase_all(void)
+{
+    const struct flash_area *fa;
+    int ret;
+
+    if (!storage_initialized) {
+        LOG_ERR("Storage: Cannot erase - not initialized");
+        return STORAGE_ERROR_NOT_INITIALIZED;
+    }
+
+    // Deinitialize storage first
+    storage_deinit();
+
+    // Get the flash area for the storage partition
+    ret = flash_area_open(FLASH_AREA_ID(storage), &fa);
+    if (ret < 0) {
+        LOG_ERR("Storage: FLASH AREA OPEN FAILED (%d)", ret);
+        // Try to reinit even if erase failed
+        storage_init();
+        return STORAGE_ERROR_IO;
+    }
+
+    // Erase the entire storage partition
+    ret = flash_area_erase(fa, 0, fa->fa_size);
+    if (ret < 0) {
+        LOG_ERR("Storage: FLASH ERASE FAILED (%d)", ret);
+        flash_area_close(fa);
+        // Try to reinit even if erase failed
+        storage_init();
+        return STORAGE_ERROR_IO;
+    }
+
+    LOG_INF("Storage: Partition erased (%d bytes)", fa->fa_size);
+    flash_area_close(fa);
+
+    // Reinitialize storage
+    ret = storage_init();
+    if (ret != STORAGE_SUCCESS) {
+        LOG_ERR("Storage: Reinit failed after erase");
+        return ret;
+    }
+
+    return STORAGE_SUCCESS;
+}
+
 
 // ============================================================================
 // PRIVATE HELPER FUNCTIONS
@@ -213,16 +288,36 @@ static storage_result_t storage_verify_data(storage_key_t key, const void *data,
 {
     uint8_t *verify_buffer = k_malloc(size);
     if (!verify_buffer) {
+        LOG_ERR("Storage: VERIFY ALLOC FAILED key=0x%04X size=%zu", key, size);
         return STORAGE_ERROR_IO;
     }
 
     ssize_t bytes_read = nvs_read(&fs, key, verify_buffer, size);
     if (bytes_read != (ssize_t)size) {
+        LOG_ERR("Storage: VERIFY READ FAILED key=0x%04X expected=%zu got=%zd", key, size, bytes_read);
         k_free(verify_buffer);
         return STORAGE_ERROR_VERIFY_FAILED;
     }
 
     bool matches = (memcmp(data, verify_buffer, size) == 0);
+    
+    if (!matches) {
+        LOG_ERR("Storage: VERIFY MISMATCH key=0x%04X size=%zu", key, size);
+        // Log first few bytes for debugging (safely handle any size)
+        if (size >= 1) {
+            uint8_t exp1 = ((const uint8_t *)data)[0];
+            uint8_t got1 = verify_buffer[0];
+            uint8_t exp2 = (size >= 2) ? ((const uint8_t *)data)[1] : 0;
+            uint8_t got2 = (size >= 2) ? verify_buffer[1] : 0;
+            uint8_t exp3 = (size >= 3) ? ((const uint8_t *)data)[2] : 0;
+            uint8_t got3 = (size >= 3) ? verify_buffer[2] : 0;
+            uint8_t exp4 = (size >= 4) ? ((const uint8_t *)data)[3] : 0;
+            uint8_t got4 = (size >= 4) ? verify_buffer[3] : 0;
+            LOG_ERR("Storage: Expected: %02X %02X %02X %02X", exp1, exp2, exp3, exp4);
+            LOG_ERR("Storage: Got:      %02X %02X %02X %02X", got1, got2, got3, got4);
+        }
+    }
+    
     k_free(verify_buffer);
     
     return matches ? STORAGE_SUCCESS : STORAGE_ERROR_VERIFY_FAILED;
@@ -231,10 +326,12 @@ static storage_result_t storage_verify_data(storage_key_t key, const void *data,
 static storage_result_t storage_retry_write(storage_key_t key, const void *data, size_t size)
 {
     for (int attempt = 0; attempt < STORAGE_MAX_RETRIES; attempt++) {
-        LOG_WRN("Storage: RETRY %d/%d key=0x%04X", attempt + 1, STORAGE_MAX_RETRIES, key);
+        LOG_WRN("Storage: RETRY WRITE %d/%d key=0x%04X", attempt + 1, STORAGE_MAX_RETRIES, key);
         
         storage_result_t reinit_result = storage_reinit();
         if (reinit_result != STORAGE_SUCCESS) {
+            LOG_ERR("Storage: REINIT FAILED in retry, attempt %d/%d", attempt + 1, STORAGE_MAX_RETRIES);
+            k_sleep(K_MSEC(100)); // Delay before next retry
             continue;
         }
 
@@ -243,13 +340,17 @@ static storage_result_t storage_retry_write(storage_key_t key, const void *data,
         
         if (ret == (int)size) {
             storage_update_stats_write(true);
+            LOG_INF("Storage: RETRY WRITE SUCCESS key=0x%04X", key);
             return STORAGE_SUCCESS;
         }
         
+        LOG_ERR("Storage: RETRY WRITE FAILED key=0x%04X ret=%d attempt=%d/%d", 
+                key, ret, attempt + 1, STORAGE_MAX_RETRIES);
         k_sleep(K_MSEC(100)); // Brief delay before retry
     }
 
     storage_update_stats_write(false);
+    LOG_ERR("Storage: ALL RETRY WRITES FAILED key=0x%04X", key);
     return STORAGE_ERROR_WRITE_FAILED;
 }
 

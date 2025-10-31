@@ -51,35 +51,6 @@ bool relay_restore_if_valid(void);
 
 
 
-// ============================================================================
-// UTILITY FUNCTIONS
-// ============================================================================
-
-// Note: Using event_source_to_string() from event_notify_manager.h instead
-
-/**
- * @brief Check if auto relay logic is currently active
- * 
- * @return true if any auto relay timer is active, false otherwise
- */
-bool relay_is_auto_active(void);
-
-/**
- * @brief Cancel any pending auto relay timers
- */
-void relay_cancel_auto_timers(void);
-
-/**
- * @brief Reset all relay manager state
- */
-void relay_reset_state(void);
-
-/**
- * @brief Get human-readable string for relay trigger mode
- * 
- * @param trigger_mode The trigger mode
- * @return const char* Human-readable description
- */
 const char* relay_trigger_mode_to_string(relay_trigger_mode_t trigger_mode);
 
 #ifdef __cplusplus
