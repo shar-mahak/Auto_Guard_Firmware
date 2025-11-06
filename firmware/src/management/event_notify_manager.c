@@ -33,11 +33,11 @@ static int charge_off_counter = 0;
 static int64_t first_charge_off_timestamp = 0;
 static bool charge_off_sequence_active = false;
 
-// Scenario B: 1 charge off + BLE disconnect + timeout
+// Scenario B: 1 charge off + BLE disconnect within 20 seconds
 static bool charge_off_received = false;
+static int64_t charge_off_received_timestamp = 0;
 static bool ble_disconnected = false;
-static bool auto_timer_active = false;
-static int64_t auto_start_time = 0;
+#define CHARGE_OFF_WINDOW_MS 20000  // Charge-off events must occur within 20 seconds window
 
 // Scenario C: SIM remove + 3 continuous packets
 static bool sim_removed = false;
@@ -125,20 +125,33 @@ static void process_charge_off_event(void)
     // Processing charge off event
     int64_t now = k_uptime_get();
     
-    // Scenario A: 3 continuous charge off packets
+    // Scenario A: 3 continuous charge off packets within 20 seconds
+    int64_t elapsed = 0;
     if (!charge_off_sequence_active) {
         charge_off_sequence_active = true;
         first_charge_off_timestamp = now;
         charge_off_counter = 1;
+        elapsed = 0;  // First packet, no elapsed time yet
     } else {
-        charge_off_counter++;
+        // Check if still within 20 second window
+        elapsed = now - first_charge_off_timestamp;
+        if (elapsed > CHARGE_OFF_WINDOW_MS) {
+            // Window expired, restart sequence with this packet
+            LOG_INF("Scenario A window expired, restarting sequence");
+            first_charge_off_timestamp = now;
+            charge_off_counter = 1;
+            elapsed = 0;  // Reset elapsed for new sequence
+        } else {
+            charge_off_counter++;
+        }
     }
     
-    // Check if trigger count is met and auto relay is enabled
+    // Check if trigger count is met within 20 second window and auto relay is enabled
     // Use global terminal_info configuration
     if (charge_off_counter >= terminal_info.runtime.event_notify_settings.charge_off_trigger_count && 
+        elapsed <= CHARGE_OFF_WINDOW_MS &&
         terminal_info.config.auto_relay_settings.auto_relay_charge_off_3x) {
-        LOG_WRN("Event: CHARGE-OFF TRIGGERED");
+        LOG_WRN("Event: CHARGE-OFF TRIGGERED (%d packets within %lld ms)", charge_off_counter, elapsed);
         
         // Notify both relay and siren asynchronously
         notify_relay_turn_on(EVENT_SOURCE_AUTO_CHARGE_OFF_3X);
@@ -149,13 +162,21 @@ static void process_charge_off_event(void)
         charge_off_sequence_active = false;
     }
     
-    // Scenario B: 1 charge off + BLE disconnect + timeout
+    // Scenario B: 1 charge off + BLE disconnect within 20 seconds
     charge_off_received = true;
+    charge_off_received_timestamp = now;
     
-    // If BLE is already disconnected, start the timer
-    if (ble_disconnected && !auto_timer_active) {
-        auto_timer_active = true;
-        auto_start_time = now;
+    // If BLE is already disconnected, check if within window and trigger immediately
+    if (ble_disconnected && terminal_info.config.auto_relay_settings.auto_relay_charge_ble) {
+        int64_t elapsed = now - charge_off_received_timestamp;
+        if (elapsed <= CHARGE_OFF_WINDOW_MS) {
+            LOG_WRN("Event: CHARGE-OFF + BLE DISCONNECT TRIGGERED (immediate)");
+            notify_relay_turn_on(EVENT_SOURCE_AUTO_CHARGE_BLE);
+            notify_siren_turn_on(EVENT_SOURCE_AUTO_CHARGE_BLE);
+            // Reset Scenario B state
+            charge_off_received = false;
+            ble_disconnected = false;
+        }
     }
 }
 
@@ -174,7 +195,7 @@ static void process_charge_on_event(void)
     
     // Cancel scenario B
     charge_off_received = false;
-    auto_timer_active = false;
+    charge_off_received_timestamp = 0;
     
     // Only turn off peripherals if they were triggered by auto logic
     // Use global terminal_info configuration
@@ -203,8 +224,8 @@ static void process_ble_connected_event(void)
     }
     
     // Cancel scenario B
-    auto_timer_active = false;
     charge_off_received = false;
+    charge_off_received_timestamp = 0;
     ble_disconnected = false;
 }
 
@@ -220,11 +241,27 @@ static void process_ble_disconnected_event(void)
     LOG_INF("Processing BLE disconnected event");
     ble_disconnected = true;
     
-    // If charge off was already received and auto relay is enabled, start the timer
+    // If charge off was already received, check if within 20 second window and trigger immediately
     // Use global terminal_info configuration
-    if (charge_off_received && !auto_timer_active && terminal_info.config.auto_relay_settings.auto_relay_charge_ble) {
-        auto_timer_active = true;
-        auto_start_time = k_uptime_get();
+    if (charge_off_received && terminal_info.config.auto_relay_settings.auto_relay_charge_ble) {
+        int64_t now = k_uptime_get();
+        int64_t elapsed = now - charge_off_received_timestamp;
+        
+        if (elapsed <= CHARGE_OFF_WINDOW_MS) {
+            LOG_WRN("Event: CHARGE-OFF + BLE DISCONNECT TRIGGERED (within %lld ms)", elapsed);
+            notify_relay_turn_on(EVENT_SOURCE_AUTO_CHARGE_BLE);
+            notify_siren_turn_on(EVENT_SOURCE_AUTO_CHARGE_BLE);
+            // Reset Scenario B state
+            charge_off_received = false;
+            charge_off_received_timestamp = 0;
+            ble_disconnected = false;
+        } else {
+            LOG_INF("BLE disconnect too late (%lld ms > %d ms) - canceling Scenario B", elapsed, CHARGE_OFF_WINDOW_MS);
+            // BLE disconnected too late, cancel Scenario B
+            charge_off_received = false;
+            charge_off_received_timestamp = 0;
+            ble_disconnected = false;
+        }
     }
 }
 
@@ -422,29 +459,26 @@ void event_notify_manager_process_auto_logic(void)
     
     int64_t now = k_uptime_get();
     
-    // Process scenario A timeout
+    // Process scenario A timeout: 3 packets must be received within 20 seconds
     if (charge_off_sequence_active) {
         int64_t elapsed = now - first_charge_off_timestamp;
-        if (elapsed > terminal_info.runtime.event_notify_settings.auto_timeout_ms) {
-            // Charge-off sequence timed out - resetting
+        if (elapsed > CHARGE_OFF_WINDOW_MS) {
+            // 20 second window expired without receiving 3 packets - resetting
+            LOG_INF("Scenario A timeout: %d packets received but window (%d ms) expired - resetting", 
+                    charge_off_counter, CHARGE_OFF_WINDOW_MS);
             charge_off_counter = 0;
             charge_off_sequence_active = false;
         }
     }
     
-    // Process scenario B timeout
-    if (auto_timer_active) {
-        int64_t elapsed = now - auto_start_time;
-        if (elapsed >= terminal_info.runtime.event_notify_settings.auto_timeout_ms) {
-            // Use global terminal_info configuration
-            if (terminal_info.config.auto_relay_settings.auto_relay_charge_ble) {
-                LOG_WRN("Auto timer expired - notifying relay and siren!");
-                
-                // Notify both relay and siren asynchronously
-                notify_relay_turn_on(EVENT_SOURCE_AUTO_CHARGE_BLE);
-                notify_siren_turn_on(EVENT_SOURCE_AUTO_CHARGE_BLE);
-            }
-            auto_timer_active = false;
+    // Process scenario B: Check if 20 second window expired without BLE disconnect
+    if (charge_off_received && !ble_disconnected) {
+        int64_t elapsed = now - charge_off_received_timestamp;
+        if (elapsed > CHARGE_OFF_WINDOW_MS) {
+            // 20 second window expired without BLE disconnect - cancel Scenario B
+            LOG_INF("Scenario B timeout: BLE did not disconnect within %d ms - canceling", CHARGE_OFF_WINDOW_MS);
+            charge_off_received = false;
+            charge_off_received_timestamp = 0;
         }
     }
     
@@ -469,9 +503,8 @@ void event_notify_manager_reset_state(void)
     
     // Reset scenario B
     charge_off_received = false;
+    charge_off_received_timestamp = 0;
     ble_disconnected = false;
-    auto_timer_active = false;
-    auto_start_time = 0;
     
     // Reset scenario C
     sim_removed = false;
