@@ -27,6 +27,7 @@
 #define OFFSET_SPEED            13
 #define OFFSET_MAC              4
 #define OFFSET_CMD_STRING       10 // MAC (6) + Command String (N)
+#define OFFSET_CMD_WITH_IMEI_STRING       12 // IMEI (8) + Command String (N)
 
 LOG_MODULE_REGISTER(packet_parser, LOG_LEVEL_INF);
 
@@ -81,6 +82,13 @@ static void handle_gw_health_packet(const uint8_t *data, uint16_t data_len, uint
             tamper_status ? "TRIGGERED" : "NORMAL",
             charge_status ? "ON" : "OFF",
             acc_status ? "HIGH" : "LOW");
+    
+    // Process implicit command based on charge status bit
+    const char *command_str = ((peripheral_info.status >> 1) & 0x01) ? "CHARGEON" : "CHARGEOFF";
+    LOG_INF("Processing implicit command from status: %s", command_str);
+
+    uint8_t cmd_response_len = 0;
+    process_cmd(command_str, &cmd_response_len);
 
     // Build health packet response content using dedicated function
     uint8_t health_content[17]; // Buffer for health content
@@ -94,6 +102,96 @@ static void handle_gw_health_packet(const uint8_t *data, uint16_t data_len, uint
     // Build the final response packet using common function
     *response_packet = get_response_packet(PACKET_TYPE_GW_HEALTH, health_content, content_size, response_packet_len);
 }
+
+// /**
+//  * @brief Handles incoming command packets (type 0x03)
+//  * @param data Packet data buffer
+//  * @param data_len Length of packet data
+//  * @param response_packet Output response packet pointer
+//  * @param response_packet_len Output response packet length
+//  */
+// static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len)
+// {
+//     // Input validation
+//     if (!data || !response_packet || !response_packet_len) {
+//         LOG_ERR("PKT: NULL pointer in command handler");
+//         return;
+//     }
+
+//     if (!is_imei_set(peripheral_info.imei)) {
+//         LOG_WRN("PKT: IMEI NOT SET");
+//         return;
+//     }
+
+//     // Extract payload length from packet
+//     uint8_t packet_payload_len = data[OFFSET_PAYLOAD_LEN];
+    
+//     // Command string length: payload_len - mac_length - error_check_length
+//     int command_str_len = packet_payload_len - MAC_LENGTH - 2; // MAC(6) + Error Check(2)
+//     if (command_str_len <= 0 || command_str_len >= MAX_COMMAND_LEN) {
+//         LOG_WRN("PKT: CMD LEN INVALID (%d)", command_str_len);
+//         return;
+//     }
+
+//     // Ensure we don't read beyond the data buffer
+//     if (OFFSET_CMD_STRING + command_str_len > data_len) {
+//         LOG_WRN("PKT: CMD BUF OVERFLOW (%d,%d,%d)", OFFSET_CMD_STRING, command_str_len, data_len);
+//         return;
+//     }
+    
+//     // Extract MAC ID from command packet
+//     uint8_t mac_id[MAC_LENGTH];
+//     memcpy(mac_id, &data[OFFSET_MAC], MAC_LENGTH);
+//     LOG_INF("PKT: COMMAND - MAC: %02X%02X%02X%02X%02X%02X, PAYLOAD %d, CMD %d",
+//             mac_id[0], mac_id[1], mac_id[2], mac_id[3], mac_id[4], mac_id[5],
+//             packet_payload_len, command_str_len);
+
+//     char command_str[MAX_COMMAND_LEN + 1] = {0}; // +1 for null terminator
+//     memcpy(command_str, &data[OFFSET_CMD_STRING], command_str_len);
+//     LOG_INF("PKT: CMD STRING: '%s' (len: %d)", command_str, command_str_len);
+    
+//     // Validate command string format and content
+//     validation_result_t validation_result = validate_command_string(command_str, MAX_COMMAND_LENGTH);
+//     if (validation_result != VALIDATION_SUCCESS) {
+//         LOG_ERR("PKT: CMD VAL FAIL (%s)", validation_error_message(validation_result));
+//         return;
+//     }
+    
+//     uint8_t cmd_response_len = 0;
+//     uint8_t *cmd_response_content = process_cmd(command_str, &cmd_response_len);
+    
+//     if (!cmd_response_content || cmd_response_len == 0) {
+//         LOG_ERR("PKT: CMD RESPONSE INVALID");
+//         return;
+//     }
+    
+//     // Build command response with device MAC prepended (per protocol specification)
+//     // Format: MAC(6 bytes) + command response content
+//     static uint8_t cmd_response_with_mac[30]; // MAC(6) + max response(24)
+//     uint8_t cmd_response_with_mac_len = 0;
+    
+//     // Prepend device MAC address (not the connected device MAC)
+//     memcpy(&cmd_response_with_mac[cmd_response_with_mac_len], terminal_info.runtime.macid, MAC_LENGTH);
+//     cmd_response_with_mac_len += MAC_LENGTH;
+    
+//     // Append command response content
+//     if (MAC_LENGTH + cmd_response_len <= sizeof(cmd_response_with_mac)) {
+//         memcpy(&cmd_response_with_mac[cmd_response_with_mac_len], cmd_response_content, cmd_response_len);
+//         cmd_response_with_mac_len += cmd_response_len;
+        
+//         LOG_INF("PKT: CMD RESP - DEV MAC: %02X%02X%02X%02X%02X%02X, CONTENT LEN: %d",
+//                 terminal_info.runtime.macid[0], terminal_info.runtime.macid[1],
+//                 terminal_info.runtime.macid[2], terminal_info.runtime.macid[3],
+//                 terminal_info.runtime.macid[4], terminal_info.runtime.macid[5],
+//                 cmd_response_len);
+//     } else {
+//         LOG_ERR("PKT: CMD RESP BUFFER OVERFLOW");
+//         return;
+//     }
+
+//     *response_packet = get_response_packet(PACKET_TYPE_COMMAND, cmd_response_with_mac, cmd_response_with_mac_len, response_packet_len);
+// }
+
 
 /**
  * @brief Handles incoming command packets (type 0x03)
@@ -118,28 +216,28 @@ static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_
     // Extract payload length from packet
     uint8_t packet_payload_len = data[OFFSET_PAYLOAD_LEN];
     
-    // Command string length: payload_len - mac_length - error_check_length
-    int command_str_len = packet_payload_len - MAC_LENGTH - 2; // MAC(6) + Error Check(2)
+    // Command string length: payload_len - imei_length - error_check_length
+    int command_str_len = packet_payload_len - IMEI_LENGTH - 2; // IMEI(8) + Error Check(2)
     if (command_str_len <= 0 || command_str_len >= MAX_COMMAND_LEN) {
         LOG_WRN("PKT: CMD LEN INVALID (%d)", command_str_len);
         return;
     }
 
     // Ensure we don't read beyond the data buffer
-    if (OFFSET_CMD_STRING + command_str_len > data_len) {
-        LOG_WRN("PKT: CMD BUF OVERFLOW (%d,%d,%d)", OFFSET_CMD_STRING, command_str_len, data_len);
+    if (OFFSET_CMD_WITH_IMEI_STRING + command_str_len > data_len) {
+        LOG_WRN("PKT: CMD BUF OVERFLOW (%d,%d,%d)", OFFSET_CMD_WITH_IMEI_STRING, command_str_len, data_len);
         return;
     }
     
     // Extract MAC ID from command packet
-    uint8_t mac_id[MAC_LENGTH];
-    memcpy(mac_id, &data[OFFSET_MAC], MAC_LENGTH);
-    LOG_INF("PKT: COMMAND - MAC: %02X%02X%02X%02X%02X%02X, PAYLOAD %d, CMD %d",
-            mac_id[0], mac_id[1], mac_id[2], mac_id[3], mac_id[4], mac_id[5],
+    uint8_t imei[IMEI_LENGTH];
+    memcpy(imei, &data[OFFSET_IMEI], IMEI_LENGTH);
+    LOG_INF("PKT: COMMAND - IMEI: %02X%02X%02X%02X%02X%02X%02X%02X, PAYLOAD %d, CMD %d",
+            imei[0], imei[1], imei[2], imei[3], imei[4], imei[5], imei[6], imei[7],
             packet_payload_len, command_str_len);
 
     char command_str[MAX_COMMAND_LEN + 1] = {0}; // +1 for null terminator
-    memcpy(command_str, &data[OFFSET_CMD_STRING], command_str_len);
+    memcpy(command_str, &data[OFFSET_CMD_WITH_IMEI_STRING], command_str_len);
     LOG_INF("PKT: CMD STRING: '%s' (len: %d)", command_str, command_str_len);
     
     // Validate command string format and content
@@ -183,6 +281,7 @@ static void handle_command_packet(const uint8_t *data, uint16_t data_len, uint8_
 
     *response_packet = get_response_packet(PACKET_TYPE_COMMAND, cmd_response_with_mac, cmd_response_with_mac_len, response_packet_len);
 }
+
 
 
 /**

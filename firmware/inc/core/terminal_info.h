@@ -169,7 +169,7 @@ typedef struct {
         .whitelisted_mac = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00} \
     }, \
     .mode_settings = { \
-        .mode = 0 /* MODE_MANUAL */ \
+        .mode = 1 /* MODE_AUTOMATIC */ \
     }, \
     .relay_settings = { \
         .relay_status = 0, /* RELAY_STATUS_OFF */ \
@@ -179,7 +179,7 @@ typedef struct {
     .auto_relay_settings = { \
         .auto_relay_charge_off_3x = true, \
         .auto_relay_charge_ble = true, \
-        .auto_relay_sim_remove = true \
+        .auto_relay_sim_remove = false \
     } \
 }
 
