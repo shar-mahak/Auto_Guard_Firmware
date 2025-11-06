@@ -18,7 +18,7 @@ Simple versioning system for Auto-Guard firmware with manual version updates.
 
 ### For Each Release:
 
-1. **Edit `firmware/inc/core/version.h`** (that's it - only update the strings!):
+1. **Edit `firmware/version.h`** (that's it - only update the strings!):
    ```c
    #define FIRMWARE_VERSION_STRING "3.1.0"  // Update this
    #define HARDWARE_VERSION_STRING "3.0.0"  // Update if hardware changed
