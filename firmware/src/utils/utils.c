@@ -88,3 +88,14 @@ const uint8_t *get_content_bytes(content_id_t content_id, uint8_t *output_len)
     *output_len = str_len;
     return content_buffer;
 }
+
+void reverse_array(uint8_t *start, uint8_t len)
+{
+    if (!start || len <= 1) return;
+
+    for (uint8_t i = 0, j = len - 1; i < j; i++, j--) {
+        uint8_t tmp = start[i];
+        start[i] = start[j];
+        start[j] = tmp;
+    }
+}

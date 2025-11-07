@@ -17,6 +17,8 @@ uint16_t generate_packet_CRC_16(const uint8_t *data, uint16_t offset, uint16_t l
 // Generic content string to byte array conversion
 const uint8_t *get_content_bytes(content_id_t content_id, uint8_t *output_len);
 
+void reverse_array(uint8_t *start, uint8_t len);
+
 #ifdef __cplusplus
 }
 #endif
