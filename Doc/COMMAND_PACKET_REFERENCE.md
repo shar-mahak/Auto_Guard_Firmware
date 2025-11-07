@@ -4,10 +4,10 @@
 
 ### Request Packet Structure
 ```
-[Header: 0x78 0x78] [Type: 0x03] [Payload Len: N] [MAC: 6 bytes] [Command: N bytes] [CRC: 2 bytes] [Stop: 0x0D 0x0A]
+[Header: 0x78 0x78] [Type: 0x03] [Payload Len: N] [IMEI: 8 bytes] [Command: N bytes] [CRC: 2 bytes] [Stop: 0x0D 0x0A]
 ```
 
-**Payload Length = MAC(6) + Command String Length + CRC(2)**
+**Payload Length = IMEI(8) + Command String Length + CRC(2)**
 
 ### Response Packet Structure
 ```
@@ -25,26 +25,26 @@
 | # | Command | Request Packet (Hex Bytes) | Response String | Response Packet (Hex Bytes) |
 |---|---------|---------------------------|-----------------|----------------------------|
 | 0 | **GW_HEALTH**<br>(Type 0x01) | `78 78 01 0C 12 34 56 78 90 12 34 56 05 00 XX XX 0D 0A` | Health status (17 bytes binary) | `78 78 02 13 E1 5E 1E A4 93 B0 [sensor_status] [data_0] [data_1] [data_2_h] [data_2_l] [data_3_h] [data_3_l] [data_4_h] [data_4_l] [hw] [fw] [ext] XX XX 0D 0A` |
-| 1 | **CHARGEON** | `78 78 03 10 AA BB CC DD EE FF 43 48 41 52 47 45 4F 4E XX XX 0D 0A` | `CHARGE_ON!!` | `78 78 04 13 E1 5E 1E A4 93 B0 43 48 41 52 47 45 5F 4F 4E 21 21 XX XX 0D 0A` |
-| 2 | **CHARGEOFF** | `78 78 03 11 AA BB CC DD EE FF 43 48 41 52 47 45 4F 46 46 XX XX 0D 0A` | `CHARGE_OFF!` | `78 78 04 12 E1 5E 1E A4 93 B0 43 48 41 52 47 45 5F 4F 46 46 21 XX XX 0D 0A` |
-| 3 | **RELAYON** | `78 78 03 0F AA BB CC DD EE FF 52 45 4C 41 59 4F 4E XX XX 0D 0A` | `IGN OFF OK` (success)<br>`CNA:RELAYON` (error) | Success: `78 78 04 11 E1 5E 1E A4 93 B0 49 47 4E 20 4F 46 46 20 4F 4B XX XX 0D 0A`<br>Error: `78 78 04 12 E1 5E 1E A4 93 B0 43 4E 41 3A 52 45 4C 41 59 4F 4E XX XX 0D 0A` |
-| 4 | **RELAYOFF** | `78 78 03 10 AA BB CC DD EE FF 52 45 4C 41 59 4F 46 46 XX XX 0D 0A` | `IGN OFF OK` | `78 78 04 11 E1 5E 1E A4 93 B0 49 47 4E 20 4F 46 46 20 4F 4B XX XX 0D 0A` |
-| 5 | **SRNON** | `78 78 03 0D AA BB CC DD EE FF 53 52 4E 4F 4E XX XX 0D 0A` | `SRN ON OK` (success)<br>`CNA:MAIN_ON` (error) | Success: `78 78 04 10 E1 5E 1E A4 93 B0 53 52 4E 20 4F 4E 20 4F 4B XX XX 0D 0A`<br>Error: `78 78 04 11 E1 5E 1E A4 93 B0 43 4E 41 3A 4D 41 49 4E 5F 4F 4E XX XX 0D 0A` |
-| 6 | **SRNOFF** | `78 78 03 0E AA BB CC DD EE FF 53 52 4E 4F 46 46 XX XX 0D 0A` | `SRN OFF OK` | `78 78 04 11 E1 5E 1E A4 93 B0 53 52 4E 20 4F 46 46 20 4F 4B XX XX 0D 0A` |
-| 7 | **MAINTENANCEON** | `78 78 03 15 AA BB CC DD EE FF 4D 41 49 4E 54 45 4E 41 4E 43 45 4F 4E XX XX 0D 0A` | `MODE_SERVICE SET` | `78 78 04 17 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 53 45 52 56 49 43 45 20 53 45 54 XX XX 0D 0A` |
-| 8 | **MAINTENANCEOFF** | `78 78 03 16 AA BB CC DD EE FF 4D 41 49 4E 54 45 4E 41 4E 43 45 4F 46 46 XX XX 0D 0A` | `MODE_MANUAL SET` | `78 78 04 17 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 4D 41 4E 55 41 4C 20 53 45 54 XX XX 0D 0A` |
-| 9 | **PROTECTON** | `78 78 03 10 AA BB CC DD EE FF 50 52 4F 54 45 43 54 4F 4E XX XX 0D 0A` | `MODE_AUTOMATIC SET` | `78 78 04 19 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 41 55 54 4F 4D 41 54 49 43 20 53 45 54 XX XX 0D 0A` |
-| 10 | **PROTECTOFF** | `78 78 03 11 AA BB CC DD EE FF 50 52 4F 54 45 43 54 4F 46 46 XX XX 0D 0A` | `MODE_MANUAL SET` | `78 78 04 17 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 4D 41 4E 55 41 4C 20 53 45 54 XX XX 0D 0A` |
-| 11 | **SETMAC**<br>(12 hex chars) | `78 78 03 1B AA BB CC DD EE FF 53 45 54 4D 41 43 2C 31 32 33 34 35 36 37 38 39 41 42 43 XX XX 0D 0A` | `MAC OK`<br>`MAC ERR` | Success: `78 78 04 0E E1 5E 1E A4 93 B0 4D 41 43 20 4F 4B XX XX 0D 0A`<br>Error: `78 78 04 0F E1 5E 1E A4 93 B0 4D 41 43 20 45 52 52 XX XX 0D 0A` |
-| 12 | **GETMAC** | `78 78 03 0E AA BB CC DD EE FF 47 45 54 4D 41 43 XX XX 0D 0A` | MAC bytes (6 bytes, padded to 24) | `78 78 04 20 E1 5E 1E A4 93 B0 [MAC_6_BYTES] 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 XX XX 0D 0A` |
-| 13 | **SETMODEMANUAL** | `78 78 03 15 AA BB CC DD EE FF 53 45 54 4D 4F 44 45 4D 41 4E 55 41 4C XX XX 0D 0A` | `MODE_MANUAL SET` | `78 78 04 17 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 4D 41 4E 55 41 4C 20 53 45 54 XX XX 0D 0A` |
-| 14 | **SETMODEAUTOMATIC** | `78 78 03 17 AA BB CC DD EE FF 53 45 54 4D 4F 44 45 41 55 54 4F 4D 41 54 49 43 XX XX 0D 0A` | `MODE_AUTOMATIC SET` | `78 78 04 19 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 41 55 54 4F 4D 41 54 49 43 20 53 45 54 XX XX 0D 0A` |
-| 15 | **SETMODESERVICE** | `78 78 03 15 AA BB CC DD EE FF 53 45 54 4D 4F 44 45 53 45 52 56 49 43 45 XX XX 0D 0A` | `MODE_SERVICE SET` | `78 78 04 17 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 53 45 52 56 49 43 45 20 53 45 54 XX XX 0D 0A` |
-| 16 | **SETBLEPASSKEY**<br>(value 123456) | `78 78 03 1B AA BB CC DD EE FF 53 45 54 42 4C 45 50 41 53 53 4B 45 59 2C 31 32 33 34 35 36 XX XX 0D 0A` | `BLE CONFIG OK`<br>`BLE CONFIG ERR` | Success: `78 78 04 15 E1 5E 1E A4 93 B0 42 4C 45 20 43 4F 4E 46 49 47 20 4F 4B XX XX 0D 0A`<br>Error: `78 78 04 16 E1 5E 1E A4 93 B0 42 4C 45 20 43 4F 4E 46 49 47 20 45 52 52 XX XX 0D 0A` |
-| 17 | **SETBLESEC**<br>(0 or 1) | `78 78 03 13 AA BB CC DD EE FF 53 45 54 42 4C 45 53 45 43 2C 31 XX XX 0D 0A`<br>`78 78 03 13 AA BB CC DD EE FF 53 45 54 42 4C 45 53 45 43 2C 30 XX XX 0D 0A` | `BLE CONFIG OK`<br>`BLE CONFIG ERR` | Same as SETBLEPASSKEY |
-| 18 | **SETRELAY3X**<br>(0 or 1) | `78 78 03 13 AA BB CC DD EE FF 53 45 54 52 45 4C 41 59 33 58 2C 31 XX XX 0D 0A`<br>`78 78 03 13 AA BB CC DD EE FF 53 45 54 52 45 4C 41 59 33 58 2C 30 XX XX 0D 0A` | `AUTO RELAY OK`<br>`AUTO RELAY ERR` | Success: `78 78 04 15 E1 5E 1E A4 93 B0 41 55 54 4F 20 52 45 4C 41 59 20 4F 4B XX XX 0D 0A`<br>Error: `78 78 04 16 E1 5E 1E A4 93 B0 41 55 54 4F 20 52 45 4C 41 59 20 45 52 52 XX XX 0D 0A` |
-| 19 | **SETRELAYBLE**<br>(0 or 1) | `78 78 03 14 AA BB CC DD EE FF 53 45 54 52 45 4C 41 59 42 4C 45 2C 31 XX XX 0D 0A`<br>`78 78 03 14 AA BB CC DD EE FF 53 45 54 52 45 4C 41 59 42 4C 45 2C 30 XX XX 0D 0A` | `AUTO RELAY OK`<br>`AUTO RELAY ERR` | Same as SETRELAY3X |
-| 20 | **SETRELAYSIM**<br>(0 or 1) | `78 78 03 14 AA BB CC DD EE FF 53 45 54 52 45 4C 41 59 53 49 4D 2C 31 XX XX 0D 0A`<br>`78 78 03 14 AA BB CC DD EE FF 53 45 54 52 45 4C 41 59 53 49 4D 2C 30 XX XX 0D 0A` | `AUTO RELAY OK`<br>`AUTO RELAY ERR` | Same as SETRELAY3X |
+| 1 | **CHARGEON** | `78 78 03 12 12 34 56 78 90 12 34 56 43 48 41 52 47 45 4F 4E XX XX 0D 0A` | `CHARGE_ON!!` | `78 78 04 13 E1 5E 1E A4 93 B0 43 48 41 52 47 45 5F 4F 4E 21 21 XX XX 0D 0A` |
+| 2 | **CHARGEOFF** | `78 78 03 13 12 34 56 78 90 12 34 56 43 48 41 52 47 45 4F 46 46 XX XX 0D 0A` | `CHARGE_OFF!` | `78 78 04 12 E1 5E 1E A4 93 B0 43 48 41 52 47 45 5F 4F 46 46 21 XX XX 0D 0A` |
+| 3 | **RELAYON** | `78 78 03 11 12 34 56 78 90 12 34 56 52 45 4C 41 59 4F 4E XX XX 0D 0A` | `IGN OFF OK` (success)<br>`CNA:RELAYON` (error) | Success: `78 78 04 11 E1 5E 1E A4 93 B0 49 47 4E 20 4F 46 46 20 4F 4B XX XX 0D 0A`<br>Error: `78 78 04 12 E1 5E 1E A4 93 B0 43 4E 41 3A 52 45 4C 41 59 4F 4E XX XX 0D 0A` |
+| 4 | **RELAYOFF** | `78 78 03 12 12 34 56 78 90 12 34 56 52 45 4C 41 59 4F 46 46 XX XX 0D 0A` | `IGN OFF OK` | `78 78 04 11 E1 5E 1E A4 93 B0 49 47 4E 20 4F 46 46 20 4F 4B XX XX 0D 0A` |
+| 5 | **SRNON** | `78 78 03 0F 12 34 56 78 90 12 34 56 53 52 4E 4F 4E XX XX 0D 0A` | `SRN ON OK` (success)<br>`CNA:MAIN_ON` (error) | Success: `78 78 04 10 E1 5E 1E A4 93 B0 53 52 4E 20 4F 4E 20 4F 4B XX XX 0D 0A`<br>Error: `78 78 04 11 E1 5E 1E A4 93 B0 43 4E 41 3A 4D 41 49 4E 5F 4F 4E XX XX 0D 0A` |
+| 6 | **SRNOFF** | `78 78 03 10 12 34 56 78 90 12 34 56 53 52 4E 4F 46 46 XX XX 0D 0A` | `SRN OFF OK` | `78 78 04 11 E1 5E 1E A4 93 B0 53 52 4E 20 4F 46 46 20 4F 4B XX XX 0D 0A` |
+| 7 | **MAINTENANCEON** | `78 78 03 17 12 34 56 78 90 12 34 56 4D 41 49 4E 54 45 4E 41 4E 43 45 4F 4E XX XX 0D 0A` | `MODE_SERVICE SET` | `78 78 04 17 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 53 45 52 56 49 43 45 20 53 45 54 XX XX 0D 0A` |
+| 8 | **MAINTENANCEOFF** | `78 78 03 18 12 34 56 78 90 12 34 56 4D 41 49 4E 54 45 4E 41 4E 43 45 4F 46 46 XX XX 0D 0A` | `MODE_MANUAL SET` | `78 78 04 17 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 4D 41 4E 55 41 4C 20 53 45 54 XX XX 0D 0A` |
+| 9 | **PROTECTON** | `78 78 03 12 12 34 56 78 90 12 34 56 50 52 4F 54 45 43 54 4F 4E XX XX 0D 0A` | `MODE_AUTOMATIC SET` | `78 78 04 19 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 41 55 54 4F 4D 41 54 49 43 20 53 45 54 XX XX 0D 0A` |
+| 10 | **PROTECTOFF** | `78 78 03 13 12 34 56 78 90 12 34 56 50 52 4F 54 45 43 54 4F 46 46 XX XX 0D 0A` | `MODE_MANUAL SET` | `78 78 04 17 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 4D 41 4E 55 41 4C 20 53 45 54 XX XX 0D 0A` |
+| 11 | **SETMAC**<br>(12 hex chars) | `78 78 03 1D 12 34 56 78 90 12 34 56 53 45 54 4D 41 43 2C 31 32 33 34 35 36 37 38 39 41 42 43 XX XX 0D 0A` | `MAC OK`<br>`MAC ERR` | Success: `78 78 04 0E E1 5E 1E A4 93 B0 4D 41 43 20 4F 4B XX XX 0D 0A`<br>Error: `78 78 04 0F E1 5E 1E A4 93 B0 4D 41 43 20 45 52 52 XX XX 0D 0A` |        
+| 12 | **GETMAC** | `78 78 03 10 12 34 56 78 90 12 34 56 47 45 54 4D 41 43 XX XX 0D 0A` | MAC bytes (6 bytes, padded to 24) | `78 78 04 20 E1 5E 1E A4 93 B0 [MAC_6_BYTES] 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 XX XX 0D 0A` |       
+| 13 | **SETMODEMANUAL** | `78 78 03 17 12 34 56 78 90 12 34 56 53 45 54 4D 4F 44 45 4D 41 4E 55 41 4C XX XX 0D 0A` | `MODE_MANUAL SET` | `78 78 04 17 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 4D 41 4E 55 41 4C 20 53 45 54 XX XX 0D 0A` |
+| 14 | **SETMODEAUTOMATIC** | `78 78 03 19 12 34 56 78 90 12 34 56 53 45 54 4D 4F 44 45 41 55 54 4F 4D 41 54 49 43 XX XX 0D 0A` | `MODE_AUTOMATIC SET` | `78 78 04 19 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 41 55 54 4F 4D 41 54 49 43 20 53 45 54 XX XX 0D 0A` |
+| 15 | **SETMODESERVICE** | `78 78 03 17 12 34 56 78 90 12 34 56 53 45 54 4D 4F 44 45 53 45 52 56 49 43 45 XX XX 0D 0A` | `MODE_SERVICE SET` | `78 78 04 17 E1 5E 1E A4 93 B0 4D 4F 44 45 5F 53 45 52 56 49 43 45 20 53 45 54 XX XX 0D 0A` |
+| 16 | **SETBLEPASSKEY**<br>(value 123456) | `78 78 03 1D 12 34 56 78 90 12 34 56 53 45 54 42 4C 45 50 41 53 53 4B 45 59 2C 31 32 33 34 35 36 XX XX 0D 0A` | `BLE CONFIG OK`<br>`BLE CONFIG ERR` | Success: `78 78 04 15 E1 5E 1E A4 93 B0 42 4C 45 20 43 4F 4E 46 49 47 20 4F 4B XX XX 0D 0A`<br>Error: `78 78 04 16 E1 5E 1E A4 93 B0 42 4C 45 20 43 4F 4E 46 49 47 20 45 52 52 XX XX 0D 0A` |
+| 17 | **SETBLESEC**<br>(0 or 1) | `78 78 03 15 12 34 56 78 90 12 34 56 53 45 54 42 4C 45 53 45 43 2C 31 XX XX 0D 0A`<br>`78 78 03 15 12 34 56 78 90 12 34 56 53 45 54 42 4C 45 53 45 43 2C 30 XX XX 0D 0A` | `BLE CONFIG OK`<br>`BLE CONFIG ERR` | Same as SETBLEPASSKEY |
+| 18 | **SETRELAY3X**<br>(0 or 1) | `78 78 03 15 12 34 56 78 90 12 34 56 53 45 54 52 45 4C 41 59 33 58 2C 31 XX XX 0D 0A`<br>`78 78 03 15 12 34 56 78 90 12 34 56 53 45 54 52 45 4C 41 59 33 58 2C 30 XX XX 0D 0A` | `AUTO RELAY OK`<br>`AUTO RELAY ERR` | Success: `78 78 04 15 E1 5E 1E A4 93 B0 41 55 54 4F 20 52 45 4C 41 59 20 4F 4B XX XX 0D 0A`<br>Error: `78 78 04 16 E1 5E 1E A4 93 B0 41 55 54 4F 20 52 45 4C 41 59 20 45 52 52 XX XX 0D 0A` |
+| 19 | **SETRELAYBLE**<br>(0 or 1) | `78 78 03 16 12 34 56 78 90 12 34 56 53 45 54 52 45 4C 41 59 42 4C 45 2C 31 XX XX 0D 0A`<br>`78 78 03 16 12 34 56 78 90 12 34 56 53 45 54 52 45 4C 41 59 42 4C 45 2C 30 XX XX 0D 0A` | `AUTO RELAY OK`<br>`AUTO RELAY ERR` | Same as SETRELAY3X |
+| 20 | **SETRELAYSIM**<br>(0 or 1) | `78 78 03 16 12 34 56 78 90 12 34 56 53 45 54 52 45 4C 41 59 53 49 4D 2C 31 XX XX 0D 0A`<br>`78 78 03 16 12 34 56 78 90 12 34 56 53 45 54 52 45 4C 41 59 53 49 4D 2C 30 XX XX 0D 0A` | `AUTO RELAY OK`<br>`AUTO RELAY ERR` | Same as SETRELAY3X |
 
 ---
 
@@ -141,8 +141,8 @@ XX XX        - CRC-16 (calculate from offset 2 to end of content)
 ```
 78 78        - Header (fixed)
 03           - Packet type (Command)
-10           - Payload length: 16 bytes (MAC 6 + CMD 8 + CRC 2)
-AA BB CC DD EE FF - Connected device MAC address
+12           - Payload length: 18 bytes (IMEI 8 + CMD 8 + CRC 2)
+12 34 56 78 90 12 34 56 - IMEI (8 bytes, example)
 43 48 41 52 47 45 4F 4E - Command "CHARGEON" (ASCII)
 XX XX        - CRC-16 (calculate from offset 2 to end of command)
 0D 0A        - Stop bytes (fixed)
@@ -165,11 +165,12 @@ XX XX        - CRC-16 (calculate from offset 2 to end of response)
 
 **Request:**
 ```
-78 78 03 0F AA BB CC DD EE FF 52 45 4C 41 59 4F 4E XX XX 0D 0A
+78 78 03 11 12 34 56 78 90 12 34 56 52 45 4C 41 59 4F 4E XX XX 0D 0A
 ```
 
 **Breakdown:**
-- Payload Len: `0F` = 15 bytes (MAC 6 + CMD 7 + CRC 2)
+- Payload Len: `11` = 17 bytes (IMEI 8 + CMD 7 + CRC 2)
+- IMEI: `12 34 56 78 90 12 34 56` (8 bytes, example)
 - Command: `52 45 4C 41 59 4F 4E` = "RELAYON"
 
 **Response:**
@@ -187,11 +188,12 @@ XX XX        - CRC-16 (calculate from offset 2 to end of response)
 
 **Request:**
 ```
-78 78 03 1B AA BB CC DD EE FF 53 45 54 4D 41 43 2C 31 32 33 34 35 36 37 38 39 41 42 43 XX XX 0D 0A
+78 78 03 1D 12 34 56 78 90 12 34 56 53 45 54 4D 41 43 2C 31 32 33 34 35 36 37 38 39 41 42 43 XX XX 0D 0A
 ```
 
 **Breakdown:**
-- Payload Len: `1B` = 27 bytes (MAC 6 + CMD 19 + CRC 2)
+- Payload Len: `1D` = 29 bytes (IMEI 8 + CMD 19 + CRC 2)
+- IMEI: `12 34 56 78 90 12 34 56` (8 bytes, example)
 - Command: `53 45 54 4D 41 43 2C 31 32 33 34 35 36 37 38 39 41 42 43` = "SETMAC,123456789ABC"
 
 **Response (Success):**
@@ -209,8 +211,13 @@ XX XX        - CRC-16 (calculate from offset 2 to end of response)
 
 **Request:**
 ```
-78 78 03 0E AA BB CC DD EE FF 47 45 54 4D 41 43 XX XX 0D 0A
+78 78 03 10 12 34 56 78 90 12 34 56 47 45 54 4D 41 43 XX XX 0D 0A
 ```
+
+**Breakdown:**
+- Payload Len: `10` = 16 bytes (IMEI 8 + CMD 6 + CRC 2)
+- IMEI: `12 34 56 78 90 12 34 56` (8 bytes, example)
+- Command: `47 45 54 4D 41 43` = "GETMAC"
 
 **Response (Example MAC: `12 34 56 78 9A BC`):**
 ```
@@ -249,12 +256,13 @@ XX XX        - CRC-16 (calculate from offset 2 to end of response)
 
 ## Important Notes
 
-1. **MAC Address Usage:**
-   - **Request**: Connected device's MAC address (source of command)
-   - **Response**: Device's own MAC address (from `terminal_info.runtime.macid`)
+1. **IMEI/MAC Address Usage:**
+   - **Request**: IMEI (8 bytes) - Gateway device identifier
+   - **Response**: Device's own MAC address (6 bytes, from `terminal_info.runtime.macid`)
 
 2. **Payload Length Field:**
-   - Includes: MAC + Content (Command/Response) + CRC
+   - **Request**: Includes IMEI(8) + Content (Command) + CRC(2)
+   - **Response**: Includes Device MAC(6) + Content (Response) + CRC(2)
    - Does NOT include: Header(2) + Type(1) + Stop(2)
 
 3. **Variable Response Conditions:**
@@ -272,5 +280,20 @@ XX XX        - CRC-16 (calculate from offset 2 to end of response)
 
 ---
 
-*Document Version: 1.0*  
-*Based on firmware codebase analysis*
+---
+
+## Protocol Changes (v3.0)
+
+**Important Update:** Command packets now use **IMEI (8 bytes)** instead of **MAC (6 bytes)** in the request packet structure.
+
+- **Request packets**: Use IMEI field (8 bytes) after payload length
+- **Response packets**: Still use device MAC address (6 bytes) as before
+- **Payload length calculation**: Changed from `MAC(6) + Command + CRC(2)` to `IMEI(8) + Command + CRC(2)`
+- **Command string offset**: Changed from offset 10 to offset 12 (due to IMEI being 2 bytes longer than MAC)
+
+All example hex packets in this document have been updated to reflect the new IMEI-based structure.
+
+---
+
+*Document Version: 2.0*  
+*Updated based on packet_parser.c v3.0 changes (IMEI-based command packets)*
