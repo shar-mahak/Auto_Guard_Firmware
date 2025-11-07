@@ -34,6 +34,7 @@ static void wait_and_reboot(const char* failure_reason)
 
 int main(void)
 {
+    
     firmware_version_print();
     LOG_INF("AG v3.0 START");
     

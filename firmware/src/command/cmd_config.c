@@ -5,6 +5,7 @@
 #include "management/storage.h"
 #include "management/relay_manager.h"
 #include "management/siren_manager.h"
+#include "management/event_notify_manager.h"
 #include "utils/content_data.h"
 #include "utils/utils.h"
 
@@ -35,6 +36,26 @@ static uint8_t *save_config_and_respond(content_id_t success_content_id,
 
 uint8_t *handle_mode_manual(int value, uint8_t *rsp_len)
 {
+    // Only turn off relay/siren if they were triggered by auto logic
+    // Preserve manual-triggered states
+    relay_trigger_mode_t relay_trigger = terminal_info.config.relay_settings.relay_triggered_mode;
+    
+    if (relay_trigger == RELAY_TRIGGER_AUTO_CHARGE_OFF_3X ||
+        relay_trigger == RELAY_TRIGGER_AUTO_CHARGE_BLE ||
+        relay_trigger == RELAY_TRIGGER_AUTO_SIM_REMOVE) {
+        // Relay was auto-triggered, turn it off
+        relay_turn_off();
+        
+        // If siren is on and relay was auto-triggered, likely siren was also auto-triggered
+        // Turn off siren as well
+        if (terminal_info.runtime.siron_status) {
+            siren_manager_turn_off();
+        }
+    }
+    
+    // Reset all auto relay/siren triggers (disable ongoing auto logic)
+    event_notify_manager_reset_state();
+    
     terminal_info.config.mode_settings.mode = MODE_MANUAL;
     return save_config_and_respond(CONTENT_MODE_MANUAL, CONTENT_ID_CONFIG_ERROR, 
                                   "Manual Mode", rsp_len);
@@ -49,8 +70,13 @@ uint8_t *handle_mode_automatic(int value, uint8_t *rsp_len)
 
 uint8_t *handle_mode_service(int value, uint8_t *rsp_len)
 {
+    // Turn off relay and siren when switching to service mode
     relay_turn_off();
     siren_manager_turn_off();
+    
+    // Reset all auto relay/siren triggers
+    event_notify_manager_reset_state();
+    
     terminal_info.config.mode_settings.mode = MODE_SERVICE;
     return save_config_and_respond(CONTENT_MODE_SERVICE, CONTENT_ID_CONFIG_ERROR,
                                   "Service Mode", rsp_len);

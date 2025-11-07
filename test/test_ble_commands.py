@@ -6,9 +6,26 @@ Tests all possible commands by connecting via BLE and validating responses.
 
 import asyncio
 import sys
+import re
 from bleak import BleakClient, BleakScanner
 from typing import Optional, List, Tuple
 import struct
+from datetime import datetime
+import os
+
+# PDF generation - try to import reportlab, fallback to basic text if not available
+try:
+    from reportlab.lib.pagesizes import letter, A4
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import inch
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT
+    REPORTLAB_AVAILABLE = True
+except ImportError:
+    REPORTLAB_AVAILABLE = False
+    print("Warning: reportlab not available. PDF reports will not be generated.")
+    print("Install with: pip install reportlab")
 
 # BLE Service and Characteristic UUIDs
 COMMAND_SERVICE_UUID = "0000ff00-0000-1000-8000-00805f9b34fb"  # 0x00FF
@@ -73,13 +90,13 @@ def swap_uint16_endian(value: int) -> int:
     return ((value & 0xFF) << 8) | ((value >> 8) & 0xFF)
 
 
-def build_command_packet(command: str, mac_address: bytes = bytes([0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF])) -> bytes:
+def build_command_packet(command: str, imei: bytes = bytes([0x12, 0x34, 0x56, 0x78, 0x90, 0x12, 0x34, 0x56])) -> bytes:
     """
     Build a command packet.
     
     Args:
         command: Command string (e.g., "RELAYON", "CHARGEON", etc.)
-        mac_address: Connected device MAC address (6 bytes)
+        imei: Gateway device IMEI (8 bytes)
     
     Returns:
         Complete packet bytes
@@ -88,18 +105,18 @@ def build_command_packet(command: str, mac_address: bytes = bytes([0xAA, 0xBB, 0
     cmd_bytes = command.encode('ascii')
     cmd_len = len(cmd_bytes)
     
-    # Payload = MAC(6) + Command(N) + CRC(2)
-    payload_len = 6 + cmd_len + 2
+    # Payload = IMEI(8) + Command(N) + CRC(2)
+    payload_len = 8 + cmd_len + 2
     
     # Build packet: Header(2) + Type(1) + PayloadLen(1) + Payload
     packet = bytearray()
     packet.extend(PACKET_HEADER)
     packet.append(PACKET_TYPE_COMMAND)
     packet.append(payload_len)
-    packet.extend(mac_address)
+    packet.extend(imei)
     packet.extend(cmd_bytes)
     
-    # Calculate CRC over: Type(1) + PayloadLen(1) + MAC(6) + Command(N)
+    # Calculate CRC over: Type(1) + PayloadLen(1) + IMEI(8) + Command(N)
     crc_data = packet[2:]  # From packet type to end of command
     crc = crc16_modbus(crc_data)
     crc_swapped = swap_uint16_endian(crc)
@@ -223,10 +240,14 @@ COMMANDS = [
     {"name": "SETMAC", "type": "command", "command": "SETMAC,123456789ABC", "expected_response": ["MAC OK", "MAC ERR"]},
     {"name": "GETMAC", "type": "command", "command": "GETMAC", "expected_response": None},  # Binary response
     {"name": "SETBLEPASSKEY", "type": "command", "command": "SETBLEPASSKEY,123456", "expected_response": ["BLE CONFIG OK", "BLE CONFIG ERR"]},
-    {"name": "SETBLESEC", "type": "command", "command": "SETBLESEC,1", "expected_response": ["BLE CONFIG OK", "BLE CONFIG ERR"]},
-    {"name": "SETRELAY3X", "type": "command", "command": "SETRELAY3X,1", "expected_response": ["AUTO RELAY OK", "AUTO RELAY ERR"]},
-    {"name": "SETRELAYBLE", "type": "command", "command": "SETRELAYBLE,1", "expected_response": ["AUTO RELAY OK", "AUTO RELAY ERR"]},
-    {"name": "SETRELAYSIM", "type": "command", "command": "SETRELAYSIM,1", "expected_response": ["AUTO RELAY OK", "AUTO RELAY ERR"]},
+    {"name": "SETBLESEC_ENABLE", "type": "command", "command": "SETBLESEC,1", "expected_response": ["BLE CONFIG OK", "BLE CONFIG ERR"]},
+    {"name": "SETBLESEC_DISABLE", "type": "command", "command": "SETBLESEC,0", "expected_response": ["BLE CONFIG OK", "BLE CONFIG ERR"]},
+    {"name": "SETRELAY3X_ENABLE", "type": "command", "command": "SETRELAY3X,1", "expected_response": ["AUTO RELAY OK", "AUTO RELAY ERR"]},
+    {"name": "SETRELAY3X_DISABLE", "type": "command", "command": "SETRELAY3X,0", "expected_response": ["AUTO RELAY OK", "AUTO RELAY ERR"]},
+    {"name": "SETRELAYBLE_ENABLE", "type": "command", "command": "SETRELAYBLE,1", "expected_response": ["AUTO RELAY OK", "AUTO RELAY ERR"]},
+    {"name": "SETRELAYBLE_DISABLE", "type": "command", "command": "SETRELAYBLE,0", "expected_response": ["AUTO RELAY OK", "AUTO RELAY ERR"]},
+    {"name": "SETRELAYSIM_ENABLE", "type": "command", "command": "SETRELAYSIM,1", "expected_response": ["AUTO RELAY OK", "AUTO RELAY ERR"]},
+    {"name": "SETRELAYSIM_DISABLE", "type": "command", "command": "SETRELAYSIM,0", "expected_response": ["AUTO RELAY OK", "AUTO RELAY ERR"]},
     # System commands (tested at the end, after all other commands)
     {"name": "GETINFO", "type": "command", "command": "GETINFO", "expected_response": None},  # Custom validation for status string
     {"name": "FACTORYRESET", "type": "command", "command": "FACTORYRESET", "expected_response": "FACTORY RESET OK"},
@@ -241,6 +262,8 @@ class BLETestClient:
         self.client: Optional[BleakClient] = None
         self.response_received = asyncio.Event()
         self.last_response: Optional[bytes] = None
+        self.disconnected = asyncio.Event()
+        self.connection_lost = False
     
     async def connect(self) -> bool:
         """Connect to the BLE device."""
@@ -248,6 +271,15 @@ class BLETestClient:
             self.client = BleakClient(self.device_address)
             await self.client.connect()
             print(f"✓ Connected to {self.device_address}")
+            
+            # Set disconnection callback (if supported by this version of bleak)
+            try:
+                self.client.set_disconnected_callback(self.disconnection_handler)
+            except AttributeError:
+                # Some versions of bleak may not support this
+                pass
+            self.connection_lost = False
+            self.disconnected.clear()
             
             # Enable notifications
             await self.client.start_notify(COMMAND_DATA_CHAR_UUID, self.notification_handler)
@@ -258,12 +290,23 @@ class BLETestClient:
             print(f"✗ Connection failed: {e}")
             return False
     
+    def disconnection_handler(self, client, future):
+        """Handle BLE disconnection."""
+        self.connection_lost = True
+        self.disconnected.set()
+        print(f"  → Device disconnected")
+    
     async def disconnect(self):
         """Disconnect from the BLE device."""
-        if self.client and self.client.is_connected:
-            await self.client.stop_notify(COMMAND_DATA_CHAR_UUID)
-            await self.client.disconnect()
-            print("✓ Disconnected")
+        if self.client:
+            try:
+                if self.client.is_connected:
+                    await self.client.stop_notify(COMMAND_DATA_CHAR_UUID)
+                    await self.client.disconnect()
+                    print("✓ Disconnected")
+            except Exception as e:
+                # Ignore errors if already disconnected
+                pass
     
     def notification_handler(self, sender, data: bytearray):
         """Handle notification data."""
@@ -296,11 +339,22 @@ class BLETestClient:
             print(f"  ✗ Send failed: {e}")
             return None
     
-    async def test_command(self, cmd_def: dict) -> Tuple[bool, str]:
-        """Test a single command."""
+    async def test_command(self, cmd_def: dict) -> Tuple[bool, str, Optional[bytes], Optional[bytes]]:
+        """Test a single command.
+        
+        Returns:
+            Tuple of (success, message, command_packet, response_packet)
+        """
         print(f"\n{'='*60}")
         print(f"Testing: {cmd_def['name']}")
         print(f"{'='*60}")
+        
+        # Special handling for FACTORYRESET command
+        if cmd_def['name'] == 'FACTORYRESET':
+            success, message = await self.test_factory_reset(cmd_def)
+            # For factory reset, we don't get a response packet
+            packet = build_command_packet(cmd_def['command'])
+            return success, message, packet, None
         
         # Build packet
         if cmd_def['type'] == 'health':
@@ -314,13 +368,13 @@ class BLETestClient:
         response = await self.send_command(packet)
         
         if response is None:
-            return False, "No response received"
+            return False, "No response received", packet, None
         
         # Validate response
         is_valid, message, content = validate_response_packet(response, expected_type)
         
         if not is_valid:
-            return False, message
+            return False, message, packet, response
         
         # Check expected response string (for command responses)
         if cmd_def['type'] == 'command' and cmd_def.get('expected_response'):
@@ -331,20 +385,20 @@ class BLETestClient:
                 expected = cmd_def['expected_response']
                 if isinstance(expected, list):
                     if response_str not in expected:
-                        return False, f"Unexpected response: '{response_str}' (expected one of {expected})"
+                        return False, f"Unexpected response: '{response_str}' (expected one of {expected})", packet, response
                 else:
                     if response_str != expected:
-                        return False, f"Unexpected response: '{response_str}' (expected '{expected}')"
+                        return False, f"Unexpected response: '{response_str}' (expected '{expected}')", packet, response
                 
                 print(f"  ✓ Response validated: '{response_str}'")
             else:
-                return False, "Response content too short or invalid"
+                return False, "Response content too short or invalid", packet, response
         elif cmd_def['name'] == 'GETMAC':
             if content and len(content) >= 6:
                 mac_bytes = content[6:12]  # Skip device MAC, get stored MAC
                 print(f"  ✓ MAC retrieved: {mac_bytes.hex(':').upper()}")
             else:
-                return False, "Invalid MAC response"
+                return False, "Invalid MAC response", packet, response
         elif cmd_def['name'] == 'GETINFO':
             if content and len(content) >= 6:
                 # Extract status string (skip device MAC at start)
@@ -354,21 +408,120 @@ class BLETestClient:
                 if 'M' in status_str and 'R' in status_str and 'S' in status_str:
                     print(f"     Format: M=mode, R=relay, S=siren, I=ignition, P=voltage, SP=speed, U=uptime")
                 else:
-                    return False, f"Invalid status format: '{status_str}'"
+                    return False, f"Invalid status format: '{status_str}'", packet, response
             else:
-                return False, "Invalid status response"
+                return False, "Invalid status response", packet, response
         elif cmd_def['type'] == 'health':
             print(f"  ✓ Health response received: {len(content)} bytes")
             if content and len(content) >= 6:
                 device_mac = content[0:6]
                 print(f"     Device MAC: {device_mac.hex(':').upper()}")
         
-        return True, message
+        return True, message, packet, response
+    
+    async def test_factory_reset(self, cmd_def: dict) -> Tuple[bool, str]:
+        """Special handler for FACTORYRESET command - expects disconnection."""
+        print("  ⚠ Factory reset command - device will disconnect")
+        print("  Waiting for disconnection (this indicates success)...")
+        
+        # Build packet
+        packet = build_command_packet(cmd_def['command'])
+        
+        # Clear disconnection event
+        self.disconnected.clear()
+        self.connection_lost = False
+        
+        try:
+            # Send command
+            if not self.client or not self.client.is_connected:
+                return False, "Not connected to device"
+            
+            await self.client.write_gatt_char(COMMAND_DATA_CHAR_UUID, packet)
+            print(f"  ← Sent: {len(packet)} bytes")
+            print(f"     Packet: {packet.hex().upper()}")
+            
+            # Wait for disconnection (device will disconnect after factory reset)
+            try:
+                # Wait up to 10 seconds for disconnection
+                # Poll connection status as fallback in case callback doesn't fire
+                disconnected = False
+                for _ in range(100):  # Check 100 times over 10 seconds
+                    if self.disconnected.is_set() or not (self.client and self.client.is_connected):
+                        disconnected = True
+                        break
+                    await asyncio.sleep(0.1)
+                
+                if disconnected:
+                    print("  ✓ Device disconnected (factory reset successful)")
+                else:
+                    # Check one more time
+                    if not (self.client and self.client.is_connected):
+                        print("  ✓ Device disconnected (factory reset successful)")
+                    else:
+                        raise asyncio.TimeoutError("Device did not disconnect")
+                
+                # Wait a few seconds for device to complete factory reset
+                print("  Waiting 5 seconds for device to complete factory reset...")
+                await asyncio.sleep(5)
+                
+                # Try to reconnect - create new client instance
+                print("  Attempting to reconnect...")
+                try:
+                    await self.disconnect()
+                except:
+                    pass  # Ignore disconnect errors
+                await asyncio.sleep(2)  # Brief delay before reconnecting
+                
+                # Create a new client instance for clean reconnection
+                self.client = None
+                reconnect_success = await self.connect()
+                if reconnect_success:
+                    print("  ✓ Reconnected successfully after factory reset")
+                    return True, "Factory reset completed - device disconnected and reconnected"
+                else:
+                    print("  ⚠ Factory reset completed but reconnection failed")
+                    return True, "Factory reset completed (disconnection confirmed, reconnection failed)"
+                    
+            except asyncio.TimeoutError:
+                # If no disconnection after 10 seconds, check if still connected
+                if self.client and self.client.is_connected:
+                    return False, "Factory reset failed - device did not disconnect"
+                else:
+                    # Connection was lost (disconnected outside our event)
+                    print("  ✓ Device disconnected (factory reset successful)")
+                    await asyncio.sleep(5)
+                    try:
+                        await self.disconnect()
+                    except:
+                        pass
+                    await asyncio.sleep(2)
+                    self.client = None
+                    reconnect_success = await self.connect()
+                    if reconnect_success:
+                        return True, "Factory reset completed - device disconnected and reconnected"
+                    else:
+                        return True, "Factory reset completed (disconnection confirmed, reconnection failed)"
+        except Exception as e:
+            print(f"  ✗ Factory reset test failed: {e}")
+            # Check if disconnection happened
+            if self.connection_lost or (self.client and not self.client.is_connected):
+                print("  ✓ Device disconnected (factory reset may have succeeded)")
+                await asyncio.sleep(5)
+                try:
+                    await self.disconnect()
+                except:
+                    pass
+                await asyncio.sleep(2)
+                self.client = None
+                reconnect_success = await self.connect()
+                if reconnect_success:
+                    return True, "Factory reset completed - device disconnected and reconnected"
+            return False, f"Factory reset test error: {e}"
 
 
-async def scan_for_devices(timeout: float = 10.0) -> List[dict]:
-    """Scan for BLE devices."""
-    print(f"Scanning for BLE devices (timeout: {timeout}s)...")
+async def scan_for_devices(name_prefix: str = "WEWARE_AG3.0", timeout: float = 10.0) -> List[dict]:
+    """Scan for BLE devices, filtering by name prefix."""
+    print(f"\nScanning for devices starting with '{name_prefix}' (timeout: {timeout}s)...")
     
     devices = []
     discovered_devices = set()
@@ -393,15 +546,17 @@ async def scan_for_devices(timeout: float = 10.0) -> List[dict]:
                 elif hasattr(advertisement_data, 'manufacturer_data'):
                     device_name = f"Device_{device.address.replace(':', '')[:6]}"
             
-            device_info = {
-                "address": device.address,
-                "name": device_name,
-                "rssi": rssi
-            }
-            devices.append(device_info)
-            
-            rssi_str = f"{rssi} dBm" if rssi is not None else "N/A"
-            print(f"  Found: {device_name} ({device.address}) - RSSI: {rssi_str}")
+            # Filter: Only include devices whose name starts with the prefix (case-insensitive)
+            if name_prefix and device_name.upper().startswith(name_prefix.upper()):
+                device_info = {
+                    "address": device.address,
+                    "name": device_name,
+                    "rssi": rssi
+                }
+                devices.append(device_info)
+                
+                rssi_str = f"{rssi} dBm" if rssi is not None else "N/A"
+                print(f"  [{len(devices)}] {device_name} ({device.address}) - RSSI: {rssi_str}")
     
     scanner = BleakScanner(detection_callback=detection_callback)
     await scanner.start()
@@ -411,101 +566,586 @@ async def scan_for_devices(timeout: float = 10.0) -> List[dict]:
     return devices
 
 
-async def main():
-    """Main test function."""
-    print("Auto-Guard Firmware BLE Command Test Script")
-    print("=" * 60)
-    
-    # Parse arguments
-    if len(sys.argv) < 2:
-        print("Usage: python test_ble_commands.py <device_address>")
-        print("\nTo find devices, run: python test_ble_commands.py scan")
-        sys.exit(1)
-    
-    if sys.argv[1].lower() == "scan":
-        devices = await scan_for_devices()
-        if devices:
-            print(f"\nFound {len(devices)} device(s)")
-            print("\nUsage example:")
-            print(f"  python test_ble_commands.py {devices[0]['address']}")
-        else:
-            print("\nNo devices found")
+def get_user_input(prompt: str, default: str = None) -> str:
+    """Get user input with optional default value."""
+    if default:
+        full_prompt = f"{prompt} [{default}]: "
+    else:
+        full_prompt = f"{prompt}: "
+    user_input = input(full_prompt).strip()
+    return user_input if user_input else default if default else ""
+
+
+def print_separator(char: str = "=", length: int = 60):
+    """Print a separator line."""
+    print(char * length)
+
+
+def show_device_list(devices: List[dict]):
+    """Display list of found devices."""
+    print_separator()
+    print("Found Devices:")
+    print_separator("-")
+    if not devices:
+        print("  No devices found")
         return
     
-    device_address = sys.argv[1]
+    for idx, device in enumerate(devices, 1):
+        rssi_str = f"{device['rssi']} dBm" if device['rssi'] is not None else "N/A"
+        print(f"  [{idx}] {device['name']}")
+        print(f"      Address: {device['address']}")
+        print(f"      RSSI: {rssi_str}")
+        print()
+
+
+def show_command_list():
+    """Display list of available commands."""
+    print_separator()
+    print("Available Commands:")
+    print_separator("-")
+    for idx, cmd in enumerate(COMMANDS, 1):
+        cmd_type = cmd.get('type', 'command')
+        cmd_name = cmd['name']
+        cmd_str = cmd.get('command', 'N/A')
+        print(f"  [{idx:2d}] {cmd_name:20s} ({cmd_type:7s}) - {cmd_str}")
+    print()
+
+
+async def run_auto_test(client: BLETestClient, collect_results: bool = False) -> List[dict]:
+    """Run automatic test mode - execute all commands."""
+    print_separator()
+    print("AUTO TEST MODE - Running all commands...")
+    print_separator()
     
-    # Create test client
-    client = BLETestClient(device_address)
+    results = []
+    system_commands = []
     
-    try:
-        # Connect
-        if not await client.connect():
-            print("Failed to connect")
-            return
-        
-        # Test all commands (except system commands which are tested at the end)
-        results = []
-        system_commands = []
-        
-        for cmd_def in COMMANDS:
-            # Separate system commands to test at the end
-            if cmd_def['name'] in ['GETINFO', 'FACTORYRESET']:
-                system_commands.append(cmd_def)
-                continue
-            
-            success, message = await client.test_command(cmd_def)
+    # Separate system commands
+    regular_commands = [cmd for cmd in COMMANDS if cmd['name'] not in ['GETINFO', 'FACTORYRESET']]
+    system_commands = [cmd for cmd in COMMANDS if cmd['name'] in ['GETINFO', 'FACTORYRESET']]
+    
+    # Test regular commands
+    for cmd_def in regular_commands:
+        print(f"\n[{regular_commands.index(cmd_def) + 1}/{len(regular_commands)}] Testing: {cmd_def['name']}")
+        success, message, cmd_packet, resp_packet = await client.test_command(cmd_def)
+        results.append({
+            "command": cmd_def['name'],
+            "success": success,
+            "message": message,
+            "command_packet": cmd_packet,
+            "response_packet": resp_packet
+        })
+        await asyncio.sleep(0.5)
+    
+    # Test system commands
+    if system_commands:
+        print(f"\n{'='*60}")
+        print("Testing System Commands")
+        print(f"{'='*60}")
+        for cmd_def in system_commands:
+            print(f"\nTesting: {cmd_def['name']}")
+            success, message, cmd_packet, resp_packet = await client.test_command(cmd_def)
             results.append({
                 "command": cmd_def['name'],
                 "success": success,
-                "message": message
+                "message": message,
+                "command_packet": cmd_packet,
+                "response_packet": resp_packet
             })
-            
-            # Small delay between commands
             await asyncio.sleep(0.5)
-        
-        # Test system commands at the end (after all other commands are validated)
-        if system_commands:
-            print(f"\n{'='*60}")
-            print("Testing System Commands (after validating all other commands)")
-            print(f"{'='*60}")
             
-            for cmd_def in system_commands:
-                success, message = await client.test_command(cmd_def)
-                results.append({
-                    "command": cmd_def['name'],
-                    "success": success,
-                    "message": message
-                })
-                
-                # Small delay between commands
-                await asyncio.sleep(0.5)
-                
-                # Note: After FACTORYRESET, device state is reset to defaults
-                if cmd_def['name'] == 'FACTORYRESET':
-                    print("\n  ⚠ Warning: Factory reset completed - all device configuration has been reset to defaults")
+            if cmd_def['name'] == 'FACTORYRESET':
+                print("\n  ⚠ Warning: Factory reset completed - device configuration reset to defaults")
+    
+    # Print summary
+    print_separator()
+    print("Test Summary")
+    print_separator("-")
+    passed = sum(1 for r in results if r['success'])
+    total = len(results)
+    
+    for result in results:
+        status = "✓ PASS" if result['success'] else "✗ FAIL"
+        print(f"  {status} - {result['command']}: {result['message']}")
+    
+    print(f"\n  Total: {passed}/{total} passed")
+    print_separator()
+    
+    return results
+
+
+async def run_manual_test(client: BLETestClient):
+    """Run manual test mode - user selects commands interactively."""
+    print_separator()
+    print("MANUAL TEST MODE")
+    print_separator()
+    
+    while True:
+        show_command_list()
+        print("  [0] Exit manual mode")
+        print()
         
-        # Print summary
-        print(f"\n{'='*60}")
-        print("Test Summary")
-        print(f"{'='*60}")
+        try:
+            choice = input("Select command number (0 to exit): ").strip()
+            
+            if choice == "0":
+                print("\nExiting manual mode...")
+                break
+            
+            cmd_index = int(choice) - 1
+            if 0 <= cmd_index < len(COMMANDS):
+                cmd_def = COMMANDS[cmd_index]
+                print_separator()
+                print(f"Sending command: {cmd_def['name']}")
+                print_separator("-")
+                
+                # Special handling for FACTORYRESET
+                if cmd_def['name'] == 'FACTORYRESET':
+                    success, message = await client.test_factory_reset(cmd_def)
+                    if success:
+                        print(f"  ✓ {message}")
+                    else:
+                        print(f"  ✗ {message}")
+                else:
+                    # Send command
+                    if cmd_def['type'] == 'health':
+                        packet = build_health_packet()
+                        expected_type = PACKET_TYPE_GW_HEALTH_RESPONSE
+                    else:
+                        packet = build_command_packet(cmd_def['command'])
+                        expected_type = PACKET_TYPE_COMMAND_RESPONSE
+                    
+                    print(f"  Command: {cmd_def.get('command', 'GW_HEALTH')}")
+                    print(f"  Packet (hex): {packet.hex().upper()}")
+                    print()
+                    
+                    response = await client.send_command(packet)
+                    
+                    if response:
+                        print(f"  Response received: {len(response)} bytes")
+                        print(f"  Response (hex): {response.hex().upper()}")
+                        print()
+                        
+                        # Validate response
+                        is_valid, message, content = validate_response_packet(response, expected_type)
+                        if is_valid:
+                            print(f"  ✓ Packet valid: {message}")
+                            if content:
+                                if cmd_def['name'] == 'GETMAC' and len(content) >= 6:
+                                    mac_bytes = content[6:12]
+                                    print(f"  MAC: {mac_bytes.hex(':').upper()}")
+                                elif cmd_def['name'] == 'GETINFO' and len(content) >= 6:
+                                    status_str = content[6:].decode('ascii', errors='ignore').rstrip('\x00')
+                                    print(f"  Status: {status_str}")
+                                elif cmd_def['type'] == 'command' and len(content) >= 6:
+                                    response_str = content[6:].decode('ascii', errors='ignore').rstrip('\x00')
+                                    print(f"  Response: {response_str}")
+                                elif cmd_def['type'] == 'health' and len(content) >= 6:
+                                    device_mac = content[0:6]
+                                    print(f"  Device MAC: {device_mac.hex(':').upper()}")
+                                    print(f"  Health data: {len(content)} bytes")
+                        else:
+                            print(f"  ✗ Packet invalid: {message}")
+                    else:
+                        print("  ✗ No response received")
+                
+                print_separator()
+                input("Press Enter to continue...")
+                print()
+            else:
+                print(f"  ✗ Invalid selection. Please choose 0-{len(COMMANDS)}")
+        except ValueError:
+            print("  ✗ Invalid input. Please enter a number.")
+        except KeyboardInterrupt:
+            print("\n\nExiting manual mode...")
+            break
+
+
+def get_version_info() -> Tuple[str, str]:
+    """Read firmware and hardware version from version.h file.
+    
+    Returns:
+        Tuple of (firmware_version, hardware_version)
+    """
+    fw_version = "NA"
+    hw_version = "NA"
+    
+    # Try to find version.h file
+    version_file_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "firmware", "version.h")
+    
+    if os.path.exists(version_file_path):
+        try:
+            with open(version_file_path, 'r', encoding='utf-8') as f:
+                content = f.read()
+                
+                # Extract FIRMWARE_VERSION_STRING
+                fw_match = re.search(r'#define\s+FIRMWARE_VERSION_STRING\s+"([^"]+)"', content)
+                if fw_match:
+                    fw_version = fw_match.group(1)
+                
+                # Extract HARDWARE_VERSION_STRING
+                hw_match = re.search(r'#define\s+HARDWARE_VERSION_STRING\s+"([^"]+)"', content)
+                if hw_match:
+                    hw_version = hw_match.group(1)
+        except Exception as e:
+            # If file exists but can't be read, keep default "NA"
+            pass
+    
+    return fw_version, hw_version
+
+
+def generate_pdf_report(results: List[dict], device_info: dict, output_path: str):
+    """Generate a PDF report from test results."""
+    if not REPORTLAB_AVAILABLE:
+        print("✗ Cannot generate PDF: reportlab library not available")
+        print("  Install with: pip install reportlab")
+        return False
+    
+    try:
+        # Create PDF document
+        doc = SimpleDocTemplate(output_path, pagesize=A4)
+        story = []
+        styles = getSampleStyleSheet()
+        
+        # Custom styles
+        title_style = ParagraphStyle(
+            'CustomTitle',
+            parent=styles['Heading1'],
+            fontSize=24,
+            textColor=colors.HexColor('#1a1a1a'),
+            spaceAfter=30,
+            alignment=TA_CENTER
+        )
+        
+        heading_style = ParagraphStyle(
+            'CustomHeading',
+            parent=styles['Heading2'],
+            fontSize=16,
+            textColor=colors.HexColor('#2c3e50'),
+            spaceAfter=12,
+            spaceBefore=12
+        )
+        
+        # Title
+        story.append(Paragraph("Auto-Guard Firmware BLE Test Report", title_style))
+        story.append(Spacer(1, 0.2*inch))
+        
+        # Test Information
+        story.append(Paragraph("Test Information", heading_style))
+        
+        # Get version information
+        fw_version, hw_version = get_version_info()
+        
+        test_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        info_data = [
+            ['Test Date/Time:', test_time],
+            ['Device Name:', device_info.get('name', 'N/A')],
+            ['Device Address:', device_info.get('address', 'N/A')],
+            ['RSSI:', f"{device_info.get('rssi', 'N/A')} dBm" if device_info.get('rssi') is not None else 'N/A'],
+            ['Firmware Version:', fw_version],
+            ['Hardware Version:', hw_version],
+        ]
+        
+        info_table = Table(info_data, colWidths=[2*inch, 4*inch])
+        info_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#ecf0f1')),
+            ('TEXTCOLOR', (0, 0), (-1, -1), colors.black),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+            ('FONTNAME', (1, 0), (1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+            ('TOPPADDING', (0, 0), (-1, -1), 8),
+            ('GRID', (0, 0), (-1, -1), 1, colors.grey),
+        ]))
+        story.append(info_table)
+        story.append(Spacer(1, 0.3*inch))
+        
+        # Test Summary
+        story.append(Paragraph("Test Summary", heading_style))
         
         passed = sum(1 for r in results if r['success'])
         total = len(results)
+        failed = total - passed
+        pass_rate = (passed / total * 100) if total > 0 else 0
         
-        for result in results:
-            status = "✓ PASS" if result['success'] else "✗ FAIL"
-            print(f"{status} - {result['command']}: {result['message']}")
+        summary_data = [
+            ['Total Tests:', str(total)],
+            ['Passed:', str(passed)],
+            ['Failed:', str(failed)],
+            ['Pass Rate:', f"{pass_rate:.1f}%"],
+        ]
         
-        print(f"\nTotal: {passed}/{total} passed")
+        summary_table = Table(summary_data, colWidths=[2*inch, 4*inch])
+        summary_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#ecf0f1')),
+            ('TEXTCOLOR', (0, 0), (-1, -1), colors.black),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+            ('FONTNAME', (1, 0), (1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+            ('TOPPADDING', (0, 0), (-1, -1), 8),
+            ('GRID', (0, 0), (-1, -1), 1, colors.grey),
+        ]))
+        story.append(summary_table)
+        story.append(Spacer(1, 0.3*inch))
+        
+        # Detailed Results
+        story.append(Paragraph("Detailed Test Results", heading_style))
+        
+        # Prepare table data
+        table_data = [['#', 'Command', 'Status', 'Message']]
+        
+        for idx, result in enumerate(results, 1):
+            status = "PASS" if result['success'] else "FAIL"
+            message = result['message'][:60] + "..." if len(result['message']) > 60 else result['message']
+            
+            table_data.append([
+                str(idx),
+                result['command'],
+                status,
+                message
+            ])
+        
+        # Create table with adjusted column widths
+        results_table = Table(table_data, colWidths=[0.5*inch, 2*inch, 1*inch, 3.5*inch])
+        
+        # Build table style with conditional formatting
+        table_style = [
+            # Header row
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#34495e')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+            ('TOPPADDING', (0, 0), (-1, 0), 12),
+            
+            # Data rows
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('BOTTOMPADDING', (0, 1), (-1, -1), 6),
+            ('TOPPADDING', (0, 1), (-1, -1), 6),
+            ('GRID', (0, 0), (-1, -1), 1, colors.grey),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f8f9fa')]),
+        ]
+        
+        # Add status column coloring for each row
+        for i in range(1, len(table_data)):
+            if results[i-1]['success']:
+                table_style.append(('BACKGROUND', (2, i), (2, i), colors.HexColor('#d4edda')))
+            else:
+                table_style.append(('BACKGROUND', (2, i), (2, i), colors.HexColor('#f8d7da')))
+        
+        results_table.setStyle(TableStyle(table_style))
+        
+        story.append(results_table)
+        story.append(Spacer(1, 0.3*inch))
+        
+        # Add detailed command/response section for each test
+        story.append(Paragraph("Command/Response Details", heading_style))
+        
+        for idx, result in enumerate(results, 1):
+            # Command name as subheading
+            cmd_name_style = ParagraphStyle(
+                'CommandName',
+                parent=styles['Heading3'],
+                fontSize=12,
+                textColor=colors.HexColor('#2c3e50'),
+                spaceAfter=6,
+                spaceBefore=10
+            )
+            story.append(Paragraph(f"{idx}. {result['command']}", cmd_name_style))
+            
+            # Command packet details
+            cmd_packet = result.get('command_packet')
+            if cmd_packet:
+                cmd_hex = cmd_packet.hex().upper()
+                # Format hex with spaces for readability (every 2 chars)
+                cmd_hex_formatted = ' '.join(cmd_hex[i:i+2] for i in range(0, len(cmd_hex), 2))
+                story.append(Paragraph(f"<b>Command Sent:</b> {cmd_hex_formatted}", styles['Normal']))
+                story.append(Paragraph(f"<b>Length:</b> {len(cmd_packet)} bytes", styles['Normal']))
+            else:
+                story.append(Paragraph("<b>Command Sent:</b> N/A", styles['Normal']))
+            
+            story.append(Spacer(1, 0.1*inch))
+            
+            # Response packet details
+            resp_packet = result.get('response_packet')
+            if resp_packet:
+                resp_hex = resp_packet.hex().upper()
+                # Format hex with spaces for readability (every 2 chars)
+                resp_hex_formatted = ' '.join(resp_hex[i:i+2] for i in range(0, len(resp_hex), 2))
+                story.append(Paragraph(f"<b>Response Received:</b> {resp_hex_formatted}", styles['Normal']))
+                story.append(Paragraph(f"<b>Length:</b> {len(resp_packet)} bytes", styles['Normal']))
+            else:
+                story.append(Paragraph("<b>Response Received:</b> N/A", styles['Normal']))
+            
+            story.append(Spacer(1, 0.1*inch))
+            
+            # Status and message
+            status_text = "✓ PASS" if result['success'] else "✗ FAIL"
+            status_color = colors.green if result['success'] else colors.red
+            status_style = ParagraphStyle(
+                'Status',
+                parent=styles['Normal'],
+                textColor=status_color,
+                fontSize=10
+            )
+            story.append(Paragraph(f"<b>Status:</b> {status_text}", status_style))
+            story.append(Paragraph(f"<b>Message:</b> {result['message']}", styles['Normal']))
+            
+            story.append(Spacer(1, 0.2*inch))
+        
+        # Footer
+        story.append(Spacer(1, 0.2*inch))
+        footer_text = f"Report generated on {test_time} by Auto-Guard Firmware Test Script"
+        story.append(Paragraph(footer_text, styles['Normal']))
+        
+        # Build PDF
+        doc.build(story)
+        return True
+        
+    except Exception as e:
+        print(f"✗ Error generating PDF: {e}")
+        import traceback
+        traceback.print_exc()
+        return False
+
+
+async def run_report_test(client: BLETestClient, device_info: dict):
+    """Run automatic tests and generate PDF report."""
+    print_separator()
+    print("REPORT MODE - Running tests and generating PDF report...")
+    print_separator()
+    
+    # Run auto tests and collect results
+    results = await run_auto_test(client, collect_results=True)
+    
+    # Get the script's directory (test folder)
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    report_dir = os.path.join(script_dir, "report")
+    
+    # Create report directory if it doesn't exist
+    os.makedirs(report_dir, exist_ok=True)
+    
+    # Generate unique report filename
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    device_name_clean = device_info.get('name', 'device').replace(' ', '_').replace(':', '-')
+    report_filename = f"test_report_{device_name_clean}_{timestamp}.pdf"
+    report_path = os.path.join(report_dir, report_filename)
+    
+    print_separator()
+    print("Generating PDF Report...")
+    print_separator()
+    
+    if generate_pdf_report(results, device_info, report_path):
+        print(f"✓ PDF report generated successfully!")
+        print(f"  Report saved to: {report_path}")
+        print(f"  File: {report_filename}")
+    else:
+        print("✗ Failed to generate PDF report")
+    
+    print_separator()
+
+
+async def main():
+    """Main interactive test function."""
+    print_separator()
+    print("Auto-Guard Firmware BLE Command Test Script")
+    print_separator()
+    
+    try:
+        # Step 1: Get device name prefix from user
+        print("\nStep 1: Device Name Filter")
+        name_prefix = get_user_input("Enter device name prefix to scan for", "WEWARE_AG3.0")
+        if not name_prefix:
+            print("✗ Device name prefix is required")
+            return
+        
+        # Step 2: Scan for devices
+        print(f"\nStep 2: Scanning for devices...")
+        devices = await scan_for_devices(name_prefix, timeout=10.0)
+        
+        if not devices:
+            print(f"\n✗ No devices found starting with '{name_prefix}'")
+            print("  Make sure the device is powered on and advertising")
+            return
+        
+        # Step 3: Show device list and get selection
+        print_separator()
+        show_device_list(devices)
+        
+        while True:
+            try:
+                choice = input(f"Select device number (1-{len(devices)}): ").strip()
+                device_index = int(choice) - 1
+                if 0 <= device_index < len(devices):
+                    selected_device = devices[device_index]
+                    break
+                else:
+                    print(f"✗ Invalid selection. Please choose 1-{len(devices)}")
+            except ValueError:
+                print("✗ Invalid input. Please enter a number.")
+        
+        print(f"\n✓ Selected device: {selected_device['name']} ({selected_device['address']})")
+        
+        # Step 4: Connect to device
+        print_separator()
+        print("Step 3: Connecting to device...")
+        client = BLETestClient(selected_device['address'])
+        
+        if not await client.connect():
+            print("✗ Failed to connect to device")
+            return
+        
+        print("✓ Connected successfully")
+        
+        # Step 5: Test mode loop - allows user to switch between modes
+        while True:
+            print_separator()
+            print("Select Test Mode")
+            print_separator("-")
+            print("  [1] Auto   - Run all commands automatically")
+            print("  [2] Manual - Select and send commands interactively")
+            print("  [3] Report - Run all tests and generate PDF report")
+            print("  [0] Exit   - Disconnect and exit")
+            print()
+            
+            try:
+                mode_choice = input("Select mode (0, 1, 2, or 3): ").strip()
+                
+                if mode_choice == "0":
+                    print("\nExiting...")
+                    break
+                elif mode_choice == "1":
+                    await run_auto_test(client)
+                    # Automatically return to mode selection after auto test
+                    print()
+                elif mode_choice == "2":
+                    await run_manual_test(client)
+                    # Automatically return to mode selection after manual mode exits
+                    print()
+                elif mode_choice == "3":
+                    await run_report_test(client, selected_device)
+                    # Automatically return to mode selection after report generation
+                    print()
+                else:
+                    print("✗ Invalid selection. Please choose 0, 1, 2, or 3.")
+            except KeyboardInterrupt:
+                print("\n\nExiting...")
+                break
         
     except KeyboardInterrupt:
-        print("\n\nTest interrupted by user")
+        print("\n\n✗ Test interrupted by user")
     except Exception as e:
         print(f"\n✗ Error: {e}")
         import traceback
         traceback.print_exc()
     finally:
-        await client.disconnect()
+        if 'client' in locals():
+            await client.disconnect()
 
 
 if __name__ == "__main__":

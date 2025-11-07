@@ -1,4 +1,6 @@
 build*/
 *.pem
 .*
+test/test_report*.pdf
+test/report/
 !.gitignore

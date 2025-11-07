@@ -13,8 +13,11 @@
 #include "management/storage.h"
 #include "management/relay_manager.h"
 #include "management/siren_manager.h"
+#include "communication/ble_manager.h"
 #include "utils/content_data.h"
 #include "utils/utils.h"
+#include <zephyr/bluetooth/bluetooth.h>
+#include <zephyr/bluetooth/conn.h>
 
 LOG_MODULE_REGISTER(cmd_system, LOG_LEVEL_INF);
 
@@ -37,6 +40,10 @@ uint8_t *handle_factory_reset(int value, uint8_t *rsp_len)
     relay_turn_off();
     siren_manager_turn_off();
 
+    // Save device MAC address before factory reset (should not be cleared)
+    uint8_t saved_macid[6];
+    memcpy(saved_macid, terminal_info.runtime.macid, sizeof(saved_macid));
+
     // Erase all storage
     storage_result_t result = storage_erase_all();
     if (result != STORAGE_SUCCESS) {
@@ -53,6 +60,10 @@ uint8_t *handle_factory_reset(int value, uint8_t *rsp_len)
     device_config_runtime_t default_runtime = DEVICE_CONFIG_RUNTIME_DEFAULT;
     memcpy(&terminal_info.runtime, &default_runtime, sizeof(device_config_runtime_t));
 
+    // Restore device MAC address (hardware MAC should not be cleared)
+    memcpy(terminal_info.runtime.macid, saved_macid, sizeof(saved_macid));
+    LOG_INF("SYS: Preserved device MAC address during factory reset");
+
     // Reset peripheral_info to defaults
     peripheral_info_t default_peripheral = PERIPHERAL_INFO_DEFAULT;
     memcpy(&peripheral_info, &default_peripheral, sizeof(peripheral_info_t));
@@ -64,6 +75,26 @@ uint8_t *handle_factory_reset(int value, uint8_t *rsp_len)
         *rsp_len = CONTENT_R_LEN;
         return (uint8_t *)get_content_bytes(CONTENT_ID_CONFIG_ERROR, rsp_len);
     }
+
+    // Update BLE passkey in the BLE stack to match new default configuration
+    // Also disconnect any existing connections so they reconnect with new security settings
+    #ifdef CONFIG_BT_SMP
+    err = bt_passkey_set(terminal_info.config.ble_security_settings.ble_passkey);
+    if (err) {
+        LOG_WRN("SYS: Failed to update BLE passkey after factory reset (%d)", err);
+        // Non-fatal error - continue with factory reset
+    } else {
+        LOG_INF("SYS: Updated BLE passkey to default (%u)", terminal_info.config.ble_security_settings.ble_passkey);
+    }
+    
+    // Disconnect any existing BLE connections so they reconnect with new (default) security settings
+    // This ensures that if security was previously enabled, connections will reconnect without auth requirement
+    struct bt_conn *conn = ble_manager_get_connection();
+    if (conn) {
+        LOG_INF("SYS: Disconnecting existing BLE connection to apply new security settings");
+        bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+    }
+    #endif
 
     LOG_INF("SYS: Factory reset completed successfully");
     *rsp_len = CONTENT_R_LEN;
