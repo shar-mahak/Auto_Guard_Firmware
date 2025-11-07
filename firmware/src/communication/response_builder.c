@@ -121,13 +121,18 @@ uint8_t build_health_response_content(uint8_t *content_buffer, uint8_t buffer_si
     content_buffer[index++] = (data_4 >> 8) & 0xFF; // High byte
     content_buffer[index++] = data_4 & 0xFF;         // Low byte
     
-    // hwversion: Hardware version (compact format)
-    uint8_t hwversion = hardware_version_get_compact();
+    // hwversion: Hardware version (decimal format, low byte only: e.g., 2.0.1 -> 201 -> 0xC9)
+    uint16_t hwversion_decimal = hardware_version_get_decimal();
+    uint8_t hwversion = (uint8_t)(hwversion_decimal & 0xFF); // Take low byte only
     content_buffer[index++] = hwversion;
     
-    // fwversion: Firmware version (compact format)
-    uint8_t fwversion = firmware_version_get_compact();
+    // fwversion: Firmware version (decimal format, low byte only: e.g., 2.0.1 -> 201 -> 0xC9)
+    uint16_t fwversion_decimal = firmware_version_get_decimal();
+    uint8_t fwversion = (uint8_t)(fwversion_decimal & 0xFF); // Take low byte only
     content_buffer[index++] = fwversion;
+    
+    LOG_DBG("HEALTH: HW version decimal=%u (0x%02X), FW version decimal=%u (0x%02X)", 
+            hwversion_decimal, hwversion, fwversion_decimal, fwversion);
     
     // sensor_status_ext: Extended sensor status (placeholder)
     uint8_t sensor_status_ext = 0x00; // TODO: Define extended sensor status

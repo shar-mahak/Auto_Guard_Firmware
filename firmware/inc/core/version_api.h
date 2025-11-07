@@ -11,36 +11,18 @@ extern "C" {
 // ============================================================================
 
 /**
- * @brief Get firmware version string (e.g., "3.0.0")
+ * @brief Get firmware version as decimal number (e.g., 2.0.1 → 201)
+ * Returns version as uint16_t: MAJOR*100 + MINOR*10 + PATCH
+ * Can be converted to 2-byte array: [high_byte, low_byte]
  */
-const char* firmware_version_get_string(void);
+uint16_t firmware_version_get_decimal(void);
 
 /**
- * @brief Get hardware version string (e.g., "3.0.0")
+ * @brief Get hardware version as decimal number (e.g., 2.0.1 → 201)
+ * Returns version as uint16_t: MAJOR*100 + MINOR*10 + PATCH
+ * Can be converted to 2-byte array: [high_byte, low_byte]
  */
-const char* hardware_version_get_string(void);
-
-/**
- * @brief Get firmware version as prefixed string (e.g., "FW_3.0.0")
- */
-const char* firmware_version_get_string_prefixed(void);
-
-/**
- * @brief Get hardware version as prefixed string (e.g., "HW_3.0.0")
- */
-const char* hardware_version_get_string_prefixed(void);
-
-/**
- * @brief Get firmware version as compact byte (MAJOR<<4 | MINOR)
- * Used in binary protocols (health packets)
- */
-uint8_t firmware_version_get_compact(void);
-
-/**
- * @brief Get hardware version as compact byte (MAJOR<<4 | MINOR)
- * Used in binary protocols (health packets)
- */
-uint8_t hardware_version_get_compact(void);
+uint16_t hardware_version_get_decimal(void);
 
 /**
  * @brief Print version information to log

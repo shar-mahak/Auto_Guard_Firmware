@@ -44,6 +44,65 @@ extern terminal_info_t terminal_info;
  * @param response_packet Output response packet pointer
  * @param response_packet_len Output response packet length
  */
+// static void handle_gw_health_packet(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len)
+// {
+//     // Input validation
+//     if (!data || !response_packet || !response_packet_len) {
+//         LOG_ERR("PKT: NULL pointer in GW health handler");
+//         return;
+//     }
+
+//     if (data_len < GW_HEALTH_PACKET_LEN) {
+//         LOG_WRN("PKT: GW HEALTH TOO SHORT (%d < %d)", data_len, GW_HEALTH_PACKET_LEN);
+//         return;
+//     }
+
+//     // Validate IMEI data before copying
+//     validation_result_t validation_result = validate_imei_data(&data[OFFSET_IMEI], IMEI_LENGTH);
+//     if (validation_result != VALIDATION_SUCCESS) {
+//         LOG_ERR("PKT: IMEI VAL FAIL (%s)", validation_error_message(validation_result));
+//         return;
+//     }
+
+//     // Update peripheral info
+//     memcpy(peripheral_info.imei, &data[OFFSET_IMEI], IMEI_LENGTH);
+//     peripheral_info.status = data[OFFSET_STATUS];
+//     peripheral_info.speed = data[OFFSET_SPEED];
+//     peripheral_info.speed_last_update_ms = k_uptime_get();  // Update speed timestamp
+    
+//     // Parse status byte according to protocol specification
+//     // Bit 2: Tamper (Normal/Triggered)
+//     // Bit 1: Charge (On/Off)
+//     // Bit 0: ACC (High/Low)
+//     bool tamper_status = (peripheral_info.status >> 2) & 0x01;
+//     bool charge_status = (peripheral_info.status >> 1) & 0x01;
+//     bool acc_status = peripheral_info.status & 0x01;
+    
+//     LOG_INF("PKT: GW STATUS - Tamper: %s, Charge: %s, ACC: %s",
+//             tamper_status ? "TRIGGERED" : "NORMAL",
+//             charge_status ? "ON" : "OFF",
+//             acc_status ? "HIGH" : "LOW");
+    
+//     // Process implicit command based on charge status bit
+//     const char *command_str = ((peripheral_info.status >> 1) & 0x01) ? "CHARGEON" : "CHARGEOFF";
+//     LOG_INF("Processing implicit command from status: %s", command_str);
+
+//     uint8_t cmd_response_len = 0;
+//     process_cmd(command_str, &cmd_response_len);
+
+//     // Build health packet response content using dedicated function
+//     uint8_t health_content[17]; // Buffer for health content
+//     uint8_t content_size = build_health_response_content(health_content, sizeof(health_content));
+    
+//     if (content_size == 0) {
+//         LOG_ERR("PKT: Failed to build health response content");
+//         return;
+//     }
+
+//     // Build the final response packet using common function
+//     *response_packet = get_response_packet(PACKET_TYPE_GW_HEALTH, health_content, content_size, response_packet_len);
+// }
+
 static void handle_gw_health_packet(const uint8_t *data, uint16_t data_len, uint8_t **response_packet, uint8_t *response_packet_len)
 {
     // Input validation
@@ -68,7 +127,7 @@ static void handle_gw_health_packet(const uint8_t *data, uint16_t data_len, uint
     memcpy(peripheral_info.imei, &data[OFFSET_IMEI], IMEI_LENGTH);
     peripheral_info.status = data[OFFSET_STATUS];
     peripheral_info.speed = data[OFFSET_SPEED];
-    peripheral_info.speed_last_update_ms = k_uptime_get();  // Update speed timestamp
+    peripheral_info.speed_last_update_ms = k_uptime_get_32();  // Update speed timestamp
     
     // Parse status byte according to protocol specification
     // Bit 2: Tamper (Normal/Triggered)
@@ -91,7 +150,7 @@ static void handle_gw_health_packet(const uint8_t *data, uint16_t data_len, uint
     process_cmd(command_str, &cmd_response_len);
 
     // Build health packet response content using dedicated function
-    uint8_t health_content[17]; // Buffer for health content
+    uint8_t health_content[19]; // Buffer for health content
     uint8_t content_size = build_health_response_content(health_content, sizeof(health_content));
     
     if (content_size == 0) {

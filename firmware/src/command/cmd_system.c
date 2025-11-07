@@ -118,33 +118,37 @@ uint8_t *handle_get_info(int value, uint8_t *rsp_len)
     memset(status_buffer, 0, sizeof(status_buffer));
 
     // Format device status information (very compact format to fit in 24 bytes)
-    // Format: "M<mode>R<relay>S<siren>I<ign>P<voltage>SP<speed>U<uptime>"
+    // Format: "M<mode>R<relay>S<siren>I<ign>P<voltage>SP<speed>U<uptime>V<version>"
     // Uses minimal format: single char prefix + value, no separators except between fields
-    // Example: "M1R0S0I0P1234SP0U1234" (~20 bytes)
+    // Example: "M1R0S0I0P1234SP0U12345V30" (~23 bytes)
     
     uint8_t mode_val = terminal_info.config.mode_settings.mode;  // 0=MAN, 1=AUTO, 2=SVC
     uint8_t relay_status = terminal_info.config.relay_settings.relay_status ? 1 : 0;
     uint8_t siren_status = terminal_info.runtime.siron_status ? 1 : 0;
     uint8_t ignition_status = terminal_info.runtime.ignition_status ? 1 : 0;
     
-    // Truncate large values to fit: voltage to 4 digits (0-9999 mV = 0-9.999V), uptime to 6 digits
-    uint16_t voltage = terminal_info.runtime.power_in_voltage % 10000;
-    uint32_t uptime = device_manager_get_uptime_ms() % 1000000;  // Limit to 6 digits
+    // Truncate large values to fit in 24 bytes:
+    // - Voltage: 2 digits (0-99 = 0-0.099V) - scaled representation
+    // - Speed: 2 digits (0-99) - scaled representation  
+    // - Uptime: 4 digits (0-9999 ms = 0-9.999s) - scaled representation
+    uint16_t voltage = (terminal_info.runtime.power_in_voltage / 100) % 100;  // Scale to 2 digits (divide by 100)
+    uint8_t speed = peripheral_info.speed % 100;  // Limit to 2 digits
+    uint32_t uptime = (device_manager_get_uptime_ms() / 100) % 10000;  // Scale to 4 digits (divide by 100, convert ms to 0.1s)
 
     // Use very compact format with minimal separators
     // Format: "M<mode>R<relay>S<siren>I<ign>P<voltage>SP<speed>U<uptime>V<version>"
-    // Add version (compact: MAJOR<<4 | MINOR)
-    uint8_t fw_ver_compact = firmware_version_get_compact();
+    // Version: decimal number (e.g., 3.0.0 → 300) as 2-byte value
+    uint16_t fw_ver_decimal = firmware_version_get_decimal();
     int len = snprintf(status_buffer, sizeof(status_buffer),
-                       "M%uR%uS%uI%uP%uSP%uU%uV%02X",
+                       "M%uR%uS%uI%uP%uSP%uU%uV%u",
                        mode_val,
                        relay_status,
                        siren_status,
                        ignition_status,
                        voltage,
-                       peripheral_info.speed,
+                       speed,
                        (unsigned int)uptime,
-                       fw_ver_compact);
+                       fw_ver_decimal);
 
     if (len < 0 || len >= (int)sizeof(status_buffer)) {
         LOG_ERR("SYS: Status string too long");

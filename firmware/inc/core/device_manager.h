@@ -23,6 +23,7 @@ typedef struct {
     bool watchdog_init_failed;
     bool pwm_init_failed;
     bool adc_init_failed;
+    bool led_init_failed;
     bool event_notify_init_failed;
     bool relay_manager_init_failed;
     bool siren_manager_init_failed;

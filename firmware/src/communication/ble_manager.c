@@ -1,4 +1,5 @@
 #include "communication/ble_manager.h"
+#include "hardware/led_manager.h"
 #include "command/cmd_mac.h"
 #include "core/peripheral_info.h"
 #include "core/terminal_info.h"
@@ -107,6 +108,8 @@ static void connected(struct bt_conn *conn, uint8_t err)
     if (!terminal_info.config.ble_security_settings.ble_security_enabled) {
         peripheral_info.ble_connected = 1;
         event_notify_manager_process_event(EVENT_TYPE_BLE_CONNECTED, NULL);
+        // Update Blue LED (ON when BLE is connected)
+        led_update_blue(true);
     } else {
         // Security is enabled - check if whitelisted
         bool is_whitelisted = ble_manager_is_whitelisted(bt_conn_get_dst(conn));
@@ -114,6 +117,8 @@ static void connected(struct bt_conn *conn, uint8_t err)
         if (is_whitelisted) {
             peripheral_info.ble_connected = 1;
             event_notify_manager_process_event(EVENT_TYPE_BLE_CONNECTED, NULL);
+            // Update Blue LED (ON when BLE is connected)
+            led_update_blue(true);
         } else {
             // Don't enable GATT operations yet - wait for authentication
             // peripheral_info.ble_connected will be set in security_changed
@@ -140,6 +145,9 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
     extern peripheral_info_t peripheral_info;
     peripheral_info.ble_connected = 0;
     event_notify_manager_process_event(EVENT_TYPE_BLE_DISCONNECTED, NULL);
+    
+    // Update Blue LED (OFF when BLE is disconnected)
+    led_update_blue(false);
     
     // BLE manager is now self-contained - no external callbacks needed
 }
@@ -195,15 +203,21 @@ static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_
                 LOG_INF("BLE: AUTH OK");
                 peripheral_info.ble_connected = 1;
                 event_notify_manager_process_event(EVENT_TYPE_BLE_CONNECTED, NULL);
+                // Update Blue LED (ON when BLE is connected)
+                led_update_blue(true);
             } else if (is_whitelisted && level >= BT_SECURITY_L1) {
                 LOG_INF("BLE: WHITELIST OK");
                 peripheral_info.ble_connected = 1;
                 event_notify_manager_process_event(EVENT_TYPE_BLE_CONNECTED, NULL);
                 LOG_INF("BLE: CONN SET (%d)", peripheral_info.ble_connected);
+                // Update Blue LED (ON when BLE is connected)
+                led_update_blue(true);
             } else {
                 LOG_WRN("BLE: SEC INSUFF (%u)", level);
                 peripheral_info.ble_connected = 0;
                 event_notify_manager_process_event(EVENT_TYPE_BLE_DISCONNECTED, NULL);
+                // Update Blue LED (OFF when BLE is not connected)
+                led_update_blue(false);
             }
         } else {
             // Authentication failed

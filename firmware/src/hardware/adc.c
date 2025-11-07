@@ -120,7 +120,7 @@ static int32_t adc_read_channel(adc_channel_t ch)
     }
 
     /* Apply gain factor to get final voltage */
-    val_mv = (val_mv * ADC_GAIN) / 1000;  // ADC_GAIN (62) represents gain factor, multiply then divide by 1000
+    //val_mv = (val_mv * ADC_GAIN) / 1000;  // ADC_GAIN (62) represents gain factor, multiply then divide by 1000
 
     /* Validate voltage range */
     if (val_mv < ADC_MIN_MV || val_mv > ADC_MAX_MV) {

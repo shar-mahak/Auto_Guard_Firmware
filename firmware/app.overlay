@@ -9,16 +9,6 @@
             label = "Siren GPIO";
         };
 
-        relay_gpio: relay {
-            gpios = <&gpio0 18 GPIO_ACTIVE_HIGH>;
-            label = "Relay GPIO";
-        };
-
-        clk_gpio: clk {
-            gpios = <&gpio0 19 GPIO_ACTIVE_HIGH>;
-            label = "Clock GPIO";
-        };
-
         enable_gpio: enable {
             gpios = <&gpio0 20 GPIO_ACTIVE_HIGH>;
             label = "Enable GPIO";
@@ -34,18 +24,34 @@
             gpios = <&gpio0 16 GPIO_ACTIVE_HIGH>;
             label = "SCR GPIO for relay opeartion";
         };
+
+        led_red: led_red {
+            gpios = <&gpio0 19 GPIO_ACTIVE_HIGH>;
+            label = "Red LED - Power input voltage indicator";
+        };
+
+        led_green: led_green {
+            gpios = <&gpio0 11 GPIO_ACTIVE_HIGH>;
+            label = "Green LED - Relay OFF indicator";
+        };
+
+        led_blue: led_blue {
+            gpios = <&gpio0 12 GPIO_ACTIVE_HIGH>;
+            label = "Blue LED - BLE connection indicator";
+        };
     };
 };
 
 / {
     aliases {
         siren = &siren_gpio;
-        relay = &relay_gpio;
-        clk = &clk_gpio;
         enable = &enable_gpio;
         boostenable = &boost_enable;
         scr = &scr_relay;
         watchdog0 = &wdt0;
+        ledred = &led_red;
+        ledgreen = &led_green;
+        ledblue = &led_blue;
     };
 };
 

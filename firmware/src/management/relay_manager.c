@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "management/relay_manager.h"
+#include "hardware/led_manager.h"
 #include "core/terminal_info.h"
 #include "core/peripheral_info.h"
 #include "management/storage.h"
@@ -146,6 +147,9 @@ bool relay_turn_on(event_source_t source)
     
     k_mutex_unlock(&relay_operation_mutex);
     
+    // Update Green LED (OFF when relay is ON)
+    led_update_green(false);
+    
     LOG_INF("RELAY: ON (%s)", event_source_to_string(source));
     return true;
 }
@@ -183,6 +187,9 @@ void relay_turn_off(void)
     storage_save_device_config((const struct device_config_storage *)&terminal_info.config);
     
     k_mutex_unlock(&relay_operation_mutex);
+    
+    // Update Green LED (ON when relay is OFF)
+    led_update_green(true);
     
     LOG_INF("RELAY: OFF");
 }

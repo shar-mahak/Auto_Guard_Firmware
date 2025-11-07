@@ -94,6 +94,7 @@ target_sources(app PRIVATE
   src/hardware/adc.c
   src/hardware/pwm.c
   src/hardware/watchdog.c
+  src/hardware/led_manager.c
   
   # Management modules
   src/management/event_notify_manager.c

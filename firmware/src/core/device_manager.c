@@ -15,6 +15,7 @@
 #include "command/cmd_mac.h"
 #include "hardware/pwm.h"
 #include "hardware/adc.h"
+#include "hardware/led_manager.h"
 #include <zephyr/logging/log.h>
 #include <zephyr/kernel.h>
 #include <string.h>
@@ -122,6 +123,14 @@ device_init_result_t device_manager_init(void)
         result.failed_modules.adc_init_failed = true;
         result.total_failures++;
         result.success = false;
+    }
+
+    // Step 6.5: Initialize LED manager (non-critical)
+    err = led_manager_init();
+    if (err) {
+        LOG_ERR("DM: LED MANAGER FAIL (%d)", err);
+        result.failed_modules.led_init_failed = true;
+        result.total_failures++;
     }
 
     // Step 7: Initialize event notify manager (CRITICAL for auto relay functionality)
@@ -302,6 +311,9 @@ void device_manager_process(void)
         err = adc_update_terminal_info();
         if (err) {
             LOG_ERR("ADC: UPDATE FAIL (%d)", err);
+        } else {
+            // Update LEDs after ADC reading (Red LED based on power voltage)
+            led_manager_update();
         }
         last_adc_read_time = current_time;
     }
@@ -456,6 +468,10 @@ const char* device_manager_get_failed_modules(device_init_result_t result)
     if (result.failed_modules.adc_init_failed) {
         if (pos > 0) pos += snprintf(failed_list + pos, sizeof(failed_list) - pos, ", ");
         pos += snprintf(failed_list + pos, sizeof(failed_list) - pos, "ADC");
+    }
+    if (result.failed_modules.led_init_failed) {
+        if (pos > 0) pos += snprintf(failed_list + pos, sizeof(failed_list) - pos, ", ");
+        pos += snprintf(failed_list + pos, sizeof(failed_list) - pos, "LEDManager");
     }
     if (result.failed_modules.event_notify_init_failed) {
         if (pos > 0) pos += snprintf(failed_list + pos, sizeof(failed_list) - pos, ", ");
