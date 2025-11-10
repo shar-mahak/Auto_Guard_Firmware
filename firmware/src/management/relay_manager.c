@@ -134,7 +134,7 @@ bool relay_turn_on(event_source_t source)
 
     gpio_pin_set_dt(&scr_realy, 1);
     gpio_pin_set_dt(&boost_enable, 1);
-    k_msleep(100);
+    k_msleep(1000);
     gpio_pin_set_dt(&boost_enable, 0);
 
     // Update device config with relay status and source
