@@ -19,14 +19,13 @@ import crc
 import uuid
 import ag_info
 import cmd_list
-import ag_info
 
 
 START_BYTE = bytes([0x78, 0x78])
 STOP_BYTE = bytes([0x0D, 0x0A])
 
 DEVICE_IMEI = "1122334455667788"
-DEVICE_MAC = "" # forwared decleartion for DEVICE_MAC
+DEVICE_MAC = "" # forward declaration for DEVICE_MAC
 
 mac_num = uuid.getnode()  # returns MAC as 48-bit integer
 DEVICE_MAC = ':'.join(format((mac_num >> i) & 0xFF, '02X') for i in range(40, -1, -8))
@@ -145,7 +144,7 @@ def generate_command_packet(cmd_str: str) -> bytes:
 def generate_helth_response_packet_body() -> bytes:
     response_packet = bytearray()
 
-    target_device_mac = bytes.fromhex(ag_info.AG_OBJ.get_ag_mac())
+    target_device_mac = bytes.fromhex(ag_info.AG_OBJ.ag_mac)
 
     response_packet += bytearray(target_device_mac) # 6 bytes space for MAC
     response_packet += bytearray(1) # sensor status: IGN, SERVICE_ON, RELAY, SIRON etc.
@@ -184,7 +183,7 @@ def get_cmd_rsp_str(cmd_str: str, curr_mode: ag_info.AG_MODE) -> str:
 def generate_command_response_body(cmd_str: str, curr_mode: ag_info.AG_MODE) -> bytes:
     response_packet: bytearray = bytearray()
 
-    target_device_mac = bytes.fromhex(ag_info.AG_OBJ.get_ag_mac())
+    target_device_mac = bytes.fromhex(ag_info.AG_OBJ.ag_mac)
     cmd_rsp_str: str = get_cmd_rsp_str(cmd_str, curr_mode)
 
     response_packet += target_device_mac
@@ -234,7 +233,7 @@ def generate_response_packet(cmd_str: str, curr_mode: ag_info.AG_MODE) -> bytes:
 
 def parse_info_response(rsp: bytes) -> ag_info.AG:
     """Parses the response received after GETINFO command"""
-    agTemp = ag_info.AG()
+    # agTemp = ag_info.AG()
     mode_index = rsp.find('M'.encode('ascii'))
     relay_status_index = rsp.find('R'.encode('ascii'))
     siron_status_index = rsp.find('S'.encode('ascii'))
@@ -251,36 +250,37 @@ def parse_info_response(rsp: bytes) -> ag_info.AG:
     ignition_status = rsp[ignition_index+1: voltage_index]
 
     if mode == b'0':
-        agTemp.mode = ag_info.AG_MODE.MANUAL
+        mode = ag_info.AG_MODE.MANUAL
     elif mode == b'1':
-        agTemp.mode = ag_info.AG_MODE.AUTO
+        mode = ag_info.AG_MODE.AUTO
     elif mode == b'2':
-        agTemp.mode = ag_info.AG_MODE.SERVICE
+        mode = ag_info.AG_MODE.SERVICE
     else:
         print(rsp)
         raise ValueError("Invalid byte in mode: byte:", mode)
     
     if relay_status == b'0':
-        agTemp.relay = ag_info.AG_STATE.OFF
+        relay = ag_info.AG_STATE.OFF
     elif relay_status == b'1':
-        agTemp.relay = ag_info.AG_STATE.ON
+        relay = ag_info.AG_STATE.ON
     else:
         raise ValueError("Invalid byte in relay_status")
     
     if siron_status == b'0':
-        agTemp.siron = ag_info.AG_STATE.OFF
+        siren = ag_info.AG_STATE.OFF
     elif siron_status == b'1':
-        agTemp.siron = ag_info.AG_STATE.ON
+        siren = ag_info.AG_STATE.ON
     else:
         raise ValueError("Invalid byte in siron_status")
     
     if ignition_status == b'0':
-        agTemp.ignition = ag_info.AG_STATE.OFF
+        ignition = ag_info.AG_STATE.OFF
     elif ignition_status == b'1':
-        agTemp.ignition = ag_info.AG_STATE.ON
+        ignition = ag_info.AG_STATE.ON
     else:
         raise ValueError("Invalid byte in ignition")
 
+    agTemp = ag_info.AG(mode, relay, siren, ignition)
     return agTemp
 
 

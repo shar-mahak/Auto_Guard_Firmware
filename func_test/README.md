@@ -10,9 +10,32 @@
 - Tests for verifying AUTO mode
 
 
-# TODO
+## TODO
 - Implement GW simulator
     - 1. Recieve ChargeOn every 5 secs
+
+## FUNCTIONALITY TEST SEQUENCE
+- AG Default mode Test.
+- AG Mode transition Test with Legacy commands.
+- AG Mode transition Test with new commands.
+- AG Relay, Siren operation commands in all three modes.
+
+- AUTO MODE
+    - Theft Detection Tests
+        - Verify Relay, Siren is being triggered.
+        - Verify Trigger reason is being passed.
+    - Verify user sent commands are executed perfectly.
+
+- MANUAL MODE
+    - Verify user sent commands are executed perfectly.
+    - Verify no automatic theft detection.
+
+- SERVICE MODE
+    - Confirm no other command except mode change command is being executed.
+    - Confirm that attempts to send command results in appropriate error and no action.
+
+- Test Rapid toggling of Modes and commands to check system robustness
+
 
 ## COMMAND LIST TABLE
 

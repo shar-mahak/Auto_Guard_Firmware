@@ -1,6 +1,6 @@
 import logging
 # Logger configuration
-logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
 import asyncio
@@ -16,7 +16,7 @@ COMMAND_DATA_CHAR_UUID = "0000ff01-0000-1000-8000-00805f9b34fb"  # 0xFF01
 
 class BLEManager:
     def __init__(self, mac_id: str) -> None:
-        self.client: BleakClient = BleakClient(address_or_ble_device=mac_id, pair=False)
+        self.client: BleakClient = BleakClient(address_or_ble_device=mac_id, pair=False, timeout=60)
 
         """Hex string received as notification from the BLEClient"""
         # self.notify_buffer : bytes = b""
@@ -72,11 +72,11 @@ class BLEManager:
         timeout: float = 5.0 # wait for timeout seconds
 
         self.response_received.clear()
-        self.last_response = None
+        self.last_response = bytes()
 
         try:
-            # clear last_response befor sending command
-            self.last_response = None
+            # clear last_response before sending command
+            self.last_response = bytes()
             # Send command
             await self.client.write_gatt_char(char_specifier=COMMAND_DATA_CHAR_UUID,
                                               data=cmd_packet,
