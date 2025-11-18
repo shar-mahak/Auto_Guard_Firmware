@@ -233,7 +233,10 @@ def generate_response_packet(cmd_str: str, curr_mode: ag_info.AG_MODE) -> bytes:
 
 def parse_info_response(rsp: bytes) -> ag_info.AG:
     """Parses the response received after GETINFO command"""
-    # agTemp = ag_info.AG()
+
+    """
+    NOTE: Add debug info on the firmware end such as Auto triggering mode reason, etc...
+    """
     mode_index = rsp.find('M'.encode('ascii'))
     relay_status_index = rsp.find('R'.encode('ascii'))
     siron_status_index = rsp.find('S'.encode('ascii'))

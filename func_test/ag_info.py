@@ -84,17 +84,19 @@ class AG():
             raise TypeError("siren state must be AG_STATE Enum")
         self._siron = state
 
-    def ag_state_check(self, mode: AG_MODE, relay: AG_STATE, siren: AG_STATE) -> tuple[bool, dict]:
+    def ag_state_check(self, mode: AG_MODE|None = None, relay: AG_STATE|None = None, siren: AG_STATE|None = None) -> tuple[bool, dict]:
         """
         Verifies if the state of the AG matches the given parameters.
 
         Args:
-            mode: Desired mode to check.
-            relay: Desired relay state to check.
-            siren: Desired siren state to check.
+            mode: Desired mode to check. Default None
+            relay: Desired relay state to check. Default None
+            siren: Desired siren state to check. Default None
 
         Returns:
-            - overall_match (bool): True if all states match, False otherwise.
+            - overall_match (bool): True if all states(Those are given as parameter) match, False otherwise.
+                                    If no parameter provided then default return is False.
+                                    If any Parameter is None, it is not included in calculating overall_match.
             - status_dict (dict): Dictionary indicating match status for each attribute:
                 {
                     'mode': bool,
@@ -109,7 +111,10 @@ class AG():
         relay_match = (self.relay == relay)
         siron_match = (self.siren == siren)
 
-        overall_match = mode_match and relay_match and siron_match
+        matches = [m for m in (mode, relay, siren) if m is not None]
+        overall_match = all(matches)
+        if len(matches) == 0:
+            overall_match = False
 
         status = {
             'mode': mode_match,
@@ -125,5 +130,5 @@ AG_OBJ = AG()
 
 if __name__ == "__main__":
     ag_obj_new = AG()
-    a = ag_obj_new.ag_state_check(AG_MODE.MANUAL, AG_STATE.OFF, AG_STATE.OFF)
+    a = ag_obj_new.ag_state_check(AG_MODE.AUTO, None, None)
     print(a)

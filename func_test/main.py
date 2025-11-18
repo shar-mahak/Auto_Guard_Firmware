@@ -48,32 +48,36 @@ async def main(ble_obj: ble_manager.BLEManager):
     else:
         logger.info("AG Mode change commands (new) Failed.")
 
-    # # Test starts here
-    # # result = await all_tests.test_scenario_1(ble_obj)
-    # # if result:
-    # #     logger.info("test_scenario_1: 3 CHARGEOFFs | Testing: Passed")
-    
-    # # result = await all_tests.test_scenario_2(ble_obj)
-    # # if result:
-    # #     logger.info("test_scenario_2: 1 CHARGEOFF + BLE Disconnect | Testing: Passed")
+    result = await all_tests.actuator_command_test_all_modes(ble_obj)
+    if result:
+        logger.info("AG actuator commands Passed.")
+    else:
+        logger.info("AG actuator commands Failed.")
 
-    # # result = await all_tests.test_scenario_3(ble_obj)
-    # # if result:
-    # #     logger.info("test_scenario_3: 2 CHARGEOFF + BLE Disconnect | Testing: Passed")
+    # AG AUTO mode tests
+    result = await all_tests.ag_auto_mode_tests(ble_obj)
+    if result:
+        logger.info("AG AUTO mode all tests passed")
+    else:
+        logger.info("AG AUTO mode tests failed")
 
-    # result = await all_tests.test_scenario_4(ble_obj)
-    # if result:
-    #     logger.info("test_scenario_4: 1 CHARGEOFF and then change MODE to MANUAL, SERVICE, then disconnect | Test: Passed")
+    # AG MANUAL mode tests
+    result = await all_tests.ag_manual_mode_tests(ble_obj)
+    if result:
+        logger.info("AG MANUAL mode all tests passed")
+    else:
+        logger.info("AG MANUAL mode tests failed")
 
-    # result = await all_tests.test_scenario_5(ble_obj)
-    # if result:
-    #     logger.info("test_scenario_5 : 2 CHARGEOFFs befor MODE change to MANUAL, SERVICE, then send 3rd CHARGEOFF | Test: Passed")
+    # AG Service mode tests
+    result = await all_tests.ag_service_mdoe_tests(ble_obj)
+    if result:
+        logger.info("AG SERVICE mode all tests passed")
+    else:
+        logger.info("AG SERVICE mode tests failed")
 
     await ble_obj.disconnect()
 
 
 if __name__ == "__main__":
-    # if sys.argv[1] == '-i':
-    #     asyncio.run(main(ble_obj, True))
 
     asyncio.run(main(ble_obj))
