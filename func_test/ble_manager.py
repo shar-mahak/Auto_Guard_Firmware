@@ -1,11 +1,9 @@
-import logging
-# Logger configuration
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-logger = logging.getLogger(__name__)
-
 import asyncio
 from bleak import BleakClient, BleakScanner
 from typing import Optional, List
+import logging
+logger = logging.getLogger(__name__)
+
 import packet_generator
 
 

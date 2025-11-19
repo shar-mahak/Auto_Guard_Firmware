@@ -2,7 +2,6 @@ import time
 import asyncio
 from typing import Optional
 import logging
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
 import ag_info

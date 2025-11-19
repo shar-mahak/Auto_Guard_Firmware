@@ -125,9 +125,6 @@ class AG():
         return overall_match, status
 
 
-AG_OBJ = AG()
-
-
 if __name__ == "__main__":
     ag_obj_new = AG()
     a = ag_obj_new.ag_state_check(AG_MODE.AUTO, None, None)

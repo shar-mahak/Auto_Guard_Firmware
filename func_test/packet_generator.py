@@ -1,22 +1,10 @@
-"""
-Description:
-Module for Generation Command and also its right resposne using ASCII command string
-
-This module contains only two import functions, rest all are supporting functions
-1. generate_command_packet()
-2. generate_response_packet()
-"""
-
+import uuid
 import logging
-# Logger configuration
-logging.basicConfig(level=logging.NOTSET, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
-
 import random
 random.seed(a=None, version=2)
 
 import crc
-import uuid
 import ag_info
 import cmd_list
 
@@ -144,7 +132,7 @@ def generate_command_packet(cmd_str: str) -> bytes:
 def generate_helth_response_packet_body() -> bytes:
     response_packet = bytearray()
 
-    target_device_mac = bytes.fromhex(ag_info.AG_OBJ.ag_mac)
+    target_device_mac = bytes.fromhex(ag_info.AG.ag_mac)
 
     response_packet += bytearray(target_device_mac) # 6 bytes space for MAC
     response_packet += bytearray(1) # sensor status: IGN, SERVICE_ON, RELAY, SIRON etc.
@@ -183,7 +171,7 @@ def get_cmd_rsp_str(cmd_str: str, curr_mode: ag_info.AG_MODE) -> str:
 def generate_command_response_body(cmd_str: str, curr_mode: ag_info.AG_MODE) -> bytes:
     response_packet: bytearray = bytearray()
 
-    target_device_mac = bytes.fromhex(ag_info.AG_OBJ.ag_mac)
+    target_device_mac = bytes.fromhex(ag_info.AG.ag_mac)
     cmd_rsp_str: str = get_cmd_rsp_str(cmd_str, curr_mode)
 
     response_packet += target_device_mac
