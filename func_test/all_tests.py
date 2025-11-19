@@ -1,8 +1,9 @@
+import time
+import asyncio
+from typing import Optional
 import logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
-from typing import Optional
-import time
 
 import ag_info
 import ble_manager
@@ -22,16 +23,17 @@ def countdown_timer(seconds):
 
 
 async def test_command(ble_obj: ble_manager.BLEManager, command: str) -> ag_info.AG:
-    """
-    Sends `command` to the ble_obj, receive the debug info from ble_obj by `GETINFO` command,
-    parse the data then return the current ag_state.
-    """
-    await ble_obj.send_command(pg.generate_command_packet(command))
-    await ble_obj.send_command(pg.generate_command_packet("GETINFO"))
-    response = ble_obj.get_response()
-    ag_state = pg.parse_info_response(response)
-
-    return ag_state
+    """Sends command and retrieves AG state with error handling"""
+    try:
+        await asyncio.wait_for(ble_obj.send_command(pg.generate_command_packet(command)), timeout=5)
+        await asyncio.wait_for(ble_obj.send_command(pg.generate_command_packet("GETINFO")), timeout=5)
+        response = ble_obj.get_response()
+        if not response:
+            raise ValueError(f"Empty response received for command: {command}")
+        return pg.parse_info_response(response)
+    except asyncio.TimeoutError:
+        logger.error(f"Timeout while executing command: {command}")
+        raise
 
 
 async def ag_default_mode_test(ble_obj: ble_manager.BLEManager) -> bool:
@@ -43,78 +45,46 @@ async def ag_default_mode_test(ble_obj: ble_manager.BLEManager) -> bool:
     logger.info("ag_default_mode_test")
     ag_state = await test_command(ble_obj, "GETINFO")
 
-    result = ag_state.ag_state_check(ag_info.AG_MODE.AUTO, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("AG Default state wrong")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
+    expected = (ag_info.AG_MODE.AUTO, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
+    result = ag_state.ag_state_check(*expected)
+    if not result[0]:
+        logger.error(f"AG Default state incorrect.: {result[1]}")
         return False
+
+    logger.info("AG Default state verified")
 
     return True
 
 
 async def mode_transition_test_legacyCommands(ble_obj: ble_manager.BLEManager) -> bool:
-    """
+    '''
     Mode transition tests on AG using commnds of AG 1.0
     
     Test 2:
     Commands are: PROTECTON, PROTECTOFF, MAINTENANCEON, MAINTENANCEOFF
     NOTE: AG must be in AUTO mode before starting this test
-    """
+    '''
     logger.info("mode_transition_test_legacyCommands")
-    # AUTO -> SERVICE
-    ag_state = await test_command(ble_obj, "MAINTENANCEON")
 
-    result = ag_state.ag_state_check(ag_info.AG_MODE.SERVICE, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("ERROR: in command MAINTENANCEON (AUTO -> SERVICE)")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-        return False
-
-    # SERVICE -> MANUAL
-    ag_state = await test_command(ble_obj, "MAINTENANCEOFF")
-
-    result = ag_state.ag_state_check(ag_info.AG_MODE.MANUAL, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("ERROR: in command MAINTENANCEOFF (SERVICE -> MANUAL)")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-        return False
+    # Define transitions as (command, expected_mode, description)
+    transitions = [
+        (   "MAINTENANCEON",   ag_info.AG_MODE.SERVICE,    "AUTO -> SERVICE"   ),
+        (   "MAINTENANCEOFF",  ag_info.AG_MODE.MANUAL,     "SERVICE -> MANUAL" ),
+        (   "MAINTENANCEON",   ag_info.AG_MODE.SERVICE,    "MANUAL -> SERVICE" ),
+        (   "PROTECTON",       ag_info.AG_MODE.AUTO,       "SERVICE -> AUTO"   ),
+        (   "PROTECTOFF",      ag_info.AG_MODE.MANUAL,     "AUTO -> MANUAL"    ),
+        (   "PROTECTON",       ag_info.AG_MODE.AUTO,       "MANUAL -> AUTO"    ),
+    ]
     
-    # MANUAL -> SERVICE
-    ag_state = await test_command(ble_obj, "MAINTENANCEON")
-
-    result = ag_state.ag_state_check(ag_info.AG_MODE.SERVICE, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("ERROR: in command MAINTENANCEON (MANUAL -> SERVICE)")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-        return False
+    for command, expected_mode, description in transitions:
+        ag_state = await test_command(ble_obj, command)
+        result = ag_state.ag_state_check(expected_mode, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
+        
+        if not result[0]:
+            logger.error(f"ERROR in {command} ({description}): {result[1]}")
+            return False
+        logger.info(f"{description} passed")
     
-    # SERVICE -> AUTO
-    ag_state = await test_command(ble_obj, "PROTECTON")
-
-    result = ag_state.ag_state_check(ag_info.AG_MODE.AUTO, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("ERROR: in command PROTECTON (SERVICE -> AUTO)")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-        return False
-    
-    # AUTO -> MANUAL
-    ag_state = await test_command(ble_obj, "PROTECTOFF")
-
-    result = ag_state.ag_state_check(ag_info.AG_MODE.MANUAL, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("ERROR: in command PROTECTOFF (AUTO -> MANUAL)")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-        return False
-    
-    # MANUAL -> AUTO
-    ag_state = await test_command(ble_obj, "PROTECTON")
-
-    result = ag_state.ag_state_check(ag_info.AG_MODE.AUTO, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("ERROR: in command PROTECTON (MANUAL -> AUTO)")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-        return False
-
     return True
 
 
@@ -126,174 +96,78 @@ async def mode_transition_test_newCommands(ble_obj: ble_manager.BLEManager) -> b
     Commands are: SETMODEAUTOMATIC, SETMODEMANUAL, SETMODESERVICE
     """
     logger.info("mode_transition_test_newCommands")
-    # AUTO -> SERVICE
-    ag_state = await test_command(ble_obj, "SETMODESERVICE")
-
-    result = ag_state.ag_state_check(ag_info.AG_MODE.SERVICE, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("ERROR: in command SETMODESERVICE (AUTO -> SERVICE)")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-        return False
     
-    # SERVICE -> MANUAL
-    ag_state = await test_command(ble_obj, "SETMODEMANUAL")
-
-    result = ag_state.ag_state_check(ag_info.AG_MODE.MANUAL, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("ERROR: in command SETMODEMANUAL (SERVICE -> MANUAL)")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-        return False
+    transitions = [
+        ("SETMODESERVICE",      ag_info.AG_MODE.SERVICE,    "AUTO -> SERVICE"   ),
+        ("SETMODEMANUAL",       ag_info.AG_MODE.MANUAL,     "SERVICE -> MANUAL" ),
+        ("SETMODESERVICE",      ag_info.AG_MODE.SERVICE,    "MANUAL -> SERVICE" ),
+        ("SETMODEAUTOMATIC",    ag_info.AG_MODE.AUTO,       "SERVICE -> AUTO"   ),
+        ("SETMODEMANUAL",       ag_info.AG_MODE.MANUAL,     "AUTO -> MANUAL"    ),
+        ("SETMODEAUTOMATIC",    ag_info.AG_MODE.AUTO,       "MANUAL -> AUTO"    ),
+    ]
     
-    # MANUAL -> SERVICE
-    ag_state = await test_command(ble_obj, "SETMODESERVICE")
+    for command, expected_mode, description in transitions:
+        ag_state = await test_command(ble_obj, command)
+        result = ag_state.ag_state_check(expected_mode, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
+        if not result[0]:
+            logger.error(f"ERROR in {command} ({description}): {result[1]}")
+            return False
+        logger.info(f"{description} passed")
 
-    result = ag_state.ag_state_check(ag_info.AG_MODE.SERVICE, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("ERROR: in command SETMODESERVICE (MANUAL -> SERVICE)")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-        return False
-    
-    # SERVICE -> AUTO
-    ag_state = await test_command(ble_obj, "SETMODEAUTOMATIC")
-
-    result = ag_state.ag_state_check(ag_info.AG_MODE.AUTO, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("ERROR: in command SETMODEAUTOMATIC (SERVICE -> AUTO)")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-        return False
-    
-    # AUTO -> MANUAL
-    ag_state = await test_command(ble_obj, "SETMODEMANUAL")
-
-    result = ag_state.ag_state_check(ag_info.AG_MODE.MANUAL, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("ERROR: in command SETMODEMANUAL (AUTO -> MANUAL)")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-        return False
-    
-    # MANUAL -> AUTO
-    ag_state = await test_command(ble_obj, "SETMODEAUTOMATIC")
-
-    result = ag_state.ag_state_check(ag_info.AG_MODE.AUTO, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-    if result[0] != True:
-        logger.info("ERROR: in command SETMODEAUTOMATIC (MANUAL -> AUTO)")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-        return False
-    
     return True
 
 
 async def actuator_command_test_all_modes(ble_obj: ble_manager.BLEManager) -> bool:
-    """
-    Test all actuator commands, RELAYON, RELAYOFF, SRNON, SRNOFF
+    """Test actuator commands (RELAY, SIREN) across all modes"""
+    logger.info("actuator_command_test_all_modes")
     
-    TEST 4:
-    """
-    logger.info("action_command_test_all_modes")
-    modeChangeCommand = ""
-    for m in (ag_info.AG_MODE.MANUAL, ag_info.AG_MODE.AUTO, ag_info.AG_MODE.SERVICE):
-        if m==ag_info.AG_MODE.MANUAL:
-            modeChangeCommand = "SETMODEMANUAL"
-        if m==ag_info.AG_MODE.AUTO:
-            modeChangeCommand = "SETMODEAUTOMATIC"
-        if m==ag_info.AG_MODE.SERVICE:
-            modeChangeCommand = "SETMODESERVICE"
-        
-        # set to m mode
-        ag_state = await test_command(ble_obj, modeChangeCommand)
-        # verify if the device is changed to mode m
-        result = ag_state.ag_state_check(m, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-        if result[0] != True:
-            logger.info(f"ERROR: in command {modeChangeCommand}")
-            logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-            return False
-        
-        # RELAY ON
-        ag_state = await test_command(ble_obj, "RELAYON")
-        # verify if the device is changed to mode m
-        result = ag_state.ag_state_check(m, ag_info.AG_STATE.ON, ag_info.AG_STATE.OFF)
-        # add check for service mode
-        if result[0] == False and m == ag_info.AG_MODE.SERVICE:
-            _result_ = ag_state.ag_state_check(m, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-            if _result_[0] != True:
-                logger.info(f"ERROR: in command {modeChangeCommand} -> RELAYON")
-                logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-                return False
-            elif _result_[0] == True:
-                logger.info(f"\t{modeChangeCommand} RELAYON sucessfulll")
-        if result[0] != True and m!=ag_info.AG_MODE.SERVICE:
-            logger.info(f"ERROR: in command {modeChangeCommand} -> RELAYON")
-            logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-            return False
-        else:
-            logger.info("\tRELAYON sucessfull")
-        
-        # SIRON ON
-        ag_state = await test_command(ble_obj, "SRNON")
-        # verify if the device is changed to mode m
-        result = ag_state.ag_state_check(m, ag_info.AG_STATE.ON, ag_info.AG_STATE.ON)
-        # add check for service mode
-        if result[0] == False and m == ag_info.AG_MODE.SERVICE:
-            _result_ = ag_state.ag_state_check(m, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-            if _result_[0] != True:
-                logger.info(f"ERROR: in command {modeChangeCommand} -> SRNON")
-                logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-                return False
-            elif _result_[0] == True:
-                logger.info(f"\t{modeChangeCommand} SRNON sucessfulll")
-        if result[0] != True:
-            logger.info(f"ERROR: in command {modeChangeCommand} -> SRNON")
-            logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-            return False
-        else:
-            logger.info("\tSRNON sucessfull")
+    # (mode, mode_command)
+    MODE_COMMANDS = {
+        ag_info.AG_MODE.MANUAL: "SETMODEMANUAL",
+        ag_info.AG_MODE.AUTO: "SETMODEAUTOMATIC",
+        ag_info.AG_MODE.SERVICE: "SETMODESERVICE",
+    }
+    
+    # (cmd, relay_state, siren_state)
+    ACTUATOR_TESTS = [
+        ("RELAYON",
+         lambda m: ag_info.AG_STATE.ON if m != ag_info.AG_MODE.SERVICE else ag_info.AG_STATE.OFF,
+         ag_info.AG_STATE.OFF),
 
-        # RELAY OFF
-        ag_state = await test_command(ble_obj, "RELAYOFF")
-        # verify if the device is changed to mode m
-        result = ag_state.ag_state_check(m, ag_info.AG_STATE.OFF, ag_info.AG_STATE.ON)
-        # add check for service mode
-        if result[0] == False and m == ag_info.AG_MODE.SERVICE:
-            _result_ = ag_state.ag_state_check(m, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-            if _result_[0] != True:
-                logger.info(f"ERROR: in command {modeChangeCommand} -> RELAYOFF")
-                logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-                return False
-            elif _result_[0] == True:
-                logger.info(f"\t{modeChangeCommand} RELAYOFF sucessfulll")
-        if result[0] != True:
-            logger.info(f"ERROR: in command {modeChangeCommand} -> RELAYOFF")
-            logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-            return False
-        else:
-            logger.info("\tRELAYOFF sucessfull")
+        ("SRNON", 
+         lambda m: ag_info.AG_STATE.ON if m != ag_info.AG_MODE.SERVICE else ag_info.AG_STATE.OFF, 
+         lambda m: ag_info.AG_STATE.ON if m != ag_info.AG_MODE.SERVICE else ag_info.AG_STATE.OFF),
+   
+        ("RELAYOFF", 
+         ag_info.AG_STATE.OFF, 
+         lambda m: ag_info.AG_STATE.ON if m != ag_info.AG_MODE.SERVICE else ag_info.AG_STATE.OFF),
 
-        # SIRON OFF
-        ag_state = await test_command(ble_obj, "SRNOFF")
-        # verify if the device is changed to mode m
-        result = ag_state.ag_state_check(m, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-        # add check for service mode
-        if result[0] == False and m == ag_info.AG_MODE.SERVICE:
-            _result_ = ag_state.ag_state_check(m, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-            if _result_[0] != True:
-                logger.info(f"ERROR: in command {modeChangeCommand} -> SRNOFF")
-                logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-                return False
-            elif _result_[0] == True:
-                logger.info(f"\t{modeChangeCommand} SRNOFF sucessfulll")
-        if result[0] != True:
-            logger.info(f"ERROR: in command {modeChangeCommand} -> SRNOFF")
-            logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-            return False
-        else:
-            logger.info("\tSRNOFF sucessfull")
+        ("SRNOFF",
+         ag_info.AG_STATE.OFF,
+         ag_info.AG_STATE.OFF),
+    ]
+    
+    for mode, mode_cmd in MODE_COMMANDS.items():
+        logger.info(f"Testing mode: {mode}")
+        ag_state = await test_command(ble_obj, mode_cmd) # switch to `mode_cmd` mode
         
+        for cmd, relay_state, siren_state in ACTUATOR_TESTS:
+            ag_state = await test_command(ble_obj, cmd)
+            expected_relay = relay_state(mode) if callable(relay_state) else relay_state
+            expected_siren = siren_state(mode) if callable(siren_state) else siren_state
+            
+            result = ag_state.ag_state_check(mode, expected_relay, expected_siren) # type: ignore
+            if not result[0]:
+                logger.error(f"ERROR: {mode_cmd} -> {cmd}: {result[1]}")
+                return False
+            logger.info(f"{cmd} passed")
+    
     return True
 
 
 async def ag_auto_mode_tests(ble_obj: ble_manager.BLEManager) -> bool:
-    """
-    AUTO mode complete test
+    '''
+    Complete AUTO mode test suite with theft detection scenarios
 
     Function to completely test the AUTO mode of AG.
     Following tests will be performed.
@@ -304,332 +178,298 @@ async def ag_auto_mode_tests(ble_obj: ble_manager.BLEManager) -> bool:
         1.3. 2 CHAGEOFF + BLE Disconnect
         1.4. SIM Remove
         NOTE: Verify actuator trigger reason is being passed
-    """
-
-    # Automatic Theft detection tests
-    result = await auto_theft_detect(ble_obj)
-    if result:
-        logger.info("Theft Detection Tests Passed")
-    else:
-        logger.info("Theft Detection Test Failed")
-
-    # Test Actuator command working in Auto mode | Already checked in previous tests
-    # Automatic Theft don't detection tests
-    result = await auto_theft_dont_detect(ble_obj)
-    if result:
-        logger.info("Theft don't Detection Tests Passed")
-    else:
-        logger.info("Theft don't Detection Tests Failed")
-    return True
-
-
-async def ag_manual_mode_tests(ble_obj: ble_manager.BLEManager) -> bool:
-    """
+    '''
+    logger.info("="*50)
+    logger.info("Starting AUTO MODE comprehensive tests")
+    logger.info("="*50)
     
-    """
+    test_suite = [
+        (auto_theft_detect, "Theft Detection Tests"),
+        (auto_theft_dont_detect, "Theft Don't detect Tests"),
+    ]
+    
+    for test_func, test_name in test_suite:
+        logger.info(f"--- Running: {test_name} ---")
+        try:
+            result = await test_func(ble_obj)
+            status = "PASSED" if result else "FAILED"
+            logger.info(f"{status}: {test_name}")
+            if not result:
+                return False
+        except Exception as e:
+            logger.error(f"EXCEPTION in {test_name}: {str(e)}")
+            return False
+    
+    logger.info("="*50)
+    logger.info("AUTO MODE tests completed successfully")
+    logger.info("="*50)
     return True
 
-async def ag_service_mdoe_tests(ble_obj: ble_manager.BLEManager) -> bool:
-    """
-    
-    """
-    return True
 
 async def auto_theft_detect(ble_obj: ble_manager.BLEManager) -> bool:
-    """
-    """
+    """AUTO mode: Theft detection positive scenarios"""
     logger.info("AUTO mode: Theft detection tests")
-
-    # 3 CHARGEOFF within 20 secs
-    result = await auto_x_Chargeoff_test(ble_obj, cmdModeChange=None)
-    if result:
-        logger.info("3 CHARGEOFF Test passed")
-    else:
-        logger.info("3 CHARGEOFF Test Failed")
-        return False
     
-    # 1 CHARGEOFF + BLE Disconnect within 20 secs
-    result = await auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=False, cmdModeChange=None)
-    if result:
-        logger.info("1 CHARGEOFF + BLE Disconnect Test Passed")
-    else:
-        logger.info("1 CHARGEOFF + BLE Disconnect Test Failed")
-        return False
+    test_scenarios = [
+        ("3 CHARGEOFF Test", auto_3_Chargeoff_test(ble_obj, cmdModeChange=None)),
+        ("1 CHARGEOFF + BLE Disconnect", auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=False, cmdModeChange=None)),
+        ("2 CHARGEOFF + BLE Disconnect", auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=True, cmdModeChange=None)),
+    ]
     
-    # 2 CHRAGEOFF + BLE Disconnect within 20 secs
-    result = await auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=True, cmdModeChange=None)
-    if result:
-        logger.info("2 CHARGEOFF + BLE Disconnect Test Passed")
-    else:
-        logger.info("2 CHARGEOFF + BLE Disconnect Test Failed")
-        return False
+    # Execute sequentially (can't parallelize due to device state dependencies)
+    for test_name, test_coro in test_scenarios:
+        result = await test_coro
+        if not result:
+            logger.error(f"{test_name} Failed")
+            return False
+        logger.info(f"{test_name} Passed")
     
-    # 1 CHARGEOFF -> MODE MANUAL -> BLE Disconnect within 20 secs
-    result = await auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=False, cmdModeChange='MANUAL')
-    if result:
-        logger.info("1 CHARGEOFF + MODE MANUAL + BLE Disconnect Test Passed")
-    else:
-        logger.info("1 CHARGEOFF + MODE MANUAL + BLE Disconnect Test Failed")
-    
-    # 2 CHARGEOFF -> MODE MANUAL -> BLE Disconnect within 20 secs
-    result = await auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=True, cmdModeChange='MANUAL')
-    if result:
-        logger.info("1 CHARGEOFF + MODE MANUAL + BLE Disconnect Test Passed")
-    else:
-        logger.info("1 CHARGEOFF + MODE MANUAL + BLE Disconnect Test Failed")
-
-    # 1 CHARGEOFF -> MODE SERVICE -> BLE Disconnect within 20 secs
-    result = await auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=False, cmdModeChange='SERVICE')
-    if result:
-        logger.info("1 CHARGEOFF + MODE SERVICE + BLE Disconnect Test Passed")
-    else:
-        logger.info("1 CHARGEOFF + MODE SERVICE + BLE Disconnect Test Failed")
-
-    # 2 CHARGEOFF -> MODE SERVICE -> BLE Disconnect within 20 secs
-    result = await auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=True, cmdModeChange='SERVICE')
-    if result:
-        logger.info("1 CHARGEOFF + MODE SERVICE + BLE Disconnect Test Passed")
-    else:
-        logger.info("1 CHARGEOFF + MODE SERVICE + BLE Disconnect Test Failed")
-
     return True
 
 
 async def auto_theft_dont_detect(ble_obj: ble_manager.BLEManager) -> bool:
-    '''
-    '''
+    """AUTO mode: Theft detection negative scenarios (should NOT trigger)"""
+    
+    test_scenarios = [
+        ("2 CHARGEOFF + 1 CHARGEON within 20s", 
+         auto_twoChargeoff_oneChargeon(ble_obj)),
+        
+        ("2 CHARGEOFF + MODE MANUAL + 3rd CHARGEOFF", 
+         auto_3_Chargeoff_test(ble_obj, cmdModeChange='MANUAL')),
+        
+        ("2 CHARGEOFF + MODE SERVICE + 3rd CHARGEOFF", 
+         auto_3_Chargeoff_test(ble_obj, cmdModeChange='SERVICE')),
+
+        ("1 CHARGEOFF + BLE Disconnect",
+         auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=False, cmdModeChange=None)),
+
+        ("2 CHARGEOFF + BLE Disconnect",
+         auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=True, cmdModeChange=None)),
+        
+        ("1 CHARGEOFF + MODE MANUAL + BLE Disconnect",
+         auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=False, cmdModeChange='MANUAL')),
+
+        ("2 CHARGEOFF + MODE MANUAL + BLE Disconnect",
+         auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=True, cmdModeChange='MANUAL')),
+
+        ("1 CHARGEOFF + MODE SERVICE + BLE Disconnect",
+         auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=False, cmdModeChange='SERVICE')),
+
+        ("2 CHARGEOFF + MODE SERVICE + BLE Disconnect",
+         auto_x_Chargeoff_bleDisconnect_test(ble_obj, twoChargeOff=True, cmdModeChange='SERVICE')),
+    ]
+
+    for test_name, test_coro in test_scenarios:
+        result = await test_coro
+        if not result:
+            logger.error(f"{test_name} Failed")
+            return False
+        logger.info(f"{test_name} Passed")
 
     return True
 
+# TEST 6
+async def ag_manual_mode_tests(ble_obj: ble_manager.BLEManager) -> bool:
+    '''
+    `MANUAL` Mode complete test
 
-async def auto_x_Chargeoff_test(ble_obj: ble_manager.BLEManager, cmdModeChange: str|None = None) -> bool:
-    """
-    3 CHARGEOFF packet within 20 sec.
-    NOTE: Siron off after 2 minutes is not included
-    """
-    logger.info("test_scenario_1 : 3 CHARGEOFFs")
+    1. Theft Detection Tests: Should Fail
+    2. All actuator commands must run
+    '''
+    return True
+
+# TEST 7
+async def ag_service_mode_tests(ble_obj: ble_manager.BLEManager) -> bool:
+    '''
+    `SERVICE` Mode complete test
+
+    1. No command other than "MODE change comand" shold execute
+    2. Theft Detection Tests: Should Fail
+    3. 
+    '''
+    return True
+
+
+async def auto_3_Chargeoff_test(ble_obj: ble_manager.BLEManager, cmdModeChange: str|None = None) -> bool:
+    """3 CHARGEOFF within 20s - should trigger theft in AUTO, not in MANUAL/SERVICE"""
+    logger.info(f"3 CHARGEOFF test (mode change: {cmdModeChange})")
     
-    ag_state = await test_command(ble_obj, "CHARGEON") # bcz relay won't turn on with speed older than 20s
-    for _ in range(2):
+    # Reset to AUTO mode
+    await set_ag_states(ble_obj, mode='AUTO')
+    await test_command(ble_obj, "CHARGEON")
+    
+    # Send first 2 CHARGEOFFs
+    for i in range(2):
         countdown_timer(5)
-        ag_state = await test_command(ble_obj, "CHARGEOFF")
-
-    # if MODE change before third CHARGEOFF
-    if cmdModeChange!=None and cmdModeChange in ('MANUAL', 'SERVICE'):
-        if cmdModeChange == 'MANUAL':
-            ag_mode = ag_info.AG_MODE.MANUAL
-        elif cmdModeChange == "SERVICE":
-            ag_mode = ag_info.AG_MODE.SERVICE
-        
-        result = await set_ag_states(ble_obj, cmdModeChange)
-        if not result:
-            raise RuntimeError(f"Error changing mode to {cmdModeChange}")
-    else:
-        raise ValueError(f"{cmdModeChange} not a recognised command")
-
+        await test_command(ble_obj, "CHARGEOFF")
+    
+    # Change mode if requested
+    expected_mode = ag_info.AG_MODE.AUTO
+    if cmdModeChange:
+        await set_ag_states(ble_obj, mode=cmdModeChange)
+        expected_mode = {
+            'MANUAL': ag_info.AG_MODE.MANUAL,
+            'SERVICE': ag_info.AG_MODE.SERVICE,
+        }[cmdModeChange]
+    
+    # Send 3rd CHARGEOFF
     countdown_timer(5)
     ag_state = await test_command(ble_obj, "CHARGEOFF")
-
     countdown_timer(2)
-
-    # check if Relay and siren are on
-    result = ag_state.ag_state_check(ag_info.AG_MODE.AUTO, ag_info.AG_STATE.ON, ag_info.AG_STATE.ON)
-    if result[0] != True:
-        logger.info(f"ERROR: in Theft detection by 3 CHRAGEOFF")
-        logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
+    
+    # Verify result based on mode
+    if cmdModeChange:
+        # Should NOT trigger theft in MANUAL/SERVICE
+        expected = (expected_mode, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
+    else:
+        # SHOULD trigger theft in AUTO
+        expected = (ag_info.AG_MODE.AUTO, ag_info.AG_STATE.ON, ag_info.AG_STATE.ON)
+    
+    result = ag_state.ag_state_check(*expected)
+    if not result[0]:
+        logger.error(f"Unexpected state in mode {expected_mode}: {result[1]}")
         return False
-
+    
     return True
 
 
-async def auto_x_Chargeoff_bleDisconnect_test(ble_obj: ble_manager.BLEManager, twoChargeOff: bool = False, cmdModeChange: str|None = None) -> bool:
-    """
-    1 or 2 CHARGEOFF + Mode Change(parameter dependent) + BLE Disconnect
-    
+async def auto_x_Chargeoff_bleDisconnect_test(
+    ble_obj: ble_manager.BLEManager, 
+    twoChargeOff: bool = False, 
+    cmdModeChange: str|None = None
+) -> bool:
+    '''
+    Test CHARGEOFF + BLE disconnect theft detection
+
     Arguments:
     ble_obj:
-    twoChargeOff: 
+    twoChargeOff: True, Two Chargeoff will be sent. False, One Chargeoff will be sent
     cmdModeChange: 
-
-    Return:
-
-    """
-    chargeOffCount = 1
-    if twoChargeOff:
-        chargeOffCount = 2
-
-    logger.info(f"test_scenario_2: {chargeOffCount} CHARGEOFF + modechanged:{cmdModeChange} + BLE Disconnect")
-
-    # ensure mode is automatic, relay off, siren off
-    result = await set_ag_states(ble_obj)
-    if result:
-        logger.debug("AG in Default mode")
-    time.sleep(1) # 1 second sleep
-
-    # Because Relay won't turn on with speed older than 20s
+    '''
+    chargeoff_count = 2 if twoChargeOff else 1
+    logger.info(f"{chargeoff_count} CHARGEOFF + mode:{cmdModeChange} + BLE Disconnect")
+    
+    # Setup
+    await set_ag_states(ble_obj)
+    time.sleep(1)
     await ble_obj.send_command(pg.generate_command_packet("CHARGEON"))
-
-    for _ in range(chargeOffCount):
+    
+    # Send CHARGEOFFs
+    for i in range(chargeoff_count):
         ag_state = await test_command(ble_obj, "CHARGEOFF")
         result = ag_state.ag_state_check(ag_info.AG_MODE.AUTO, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-        if result[0] != True:
-            logger.info(f"Invalid AG State after {_+1} CHARGEOFF")
-            logger.info(f"mode:{ag_state.mode} relay:{ag_state.relay} siren:{ag_state.siren}")
+        if not result[0]:
+            logger.error(f"Invalid state after CHARGEOFF {i+1}")
             return False
     
-    # change AG Mode
-    if cmdModeChange!=None and cmdModeChange in ('MANUAL', 'SERVICE'):
-        if cmdModeChange == "MANUAL":
-            ag_mode = ag_info.AG_MODE.MANUAL
-        elif cmdModeChange == "SERVICE":
-            ag_mode = ag_info.AG_MODE.SERVICE
-
-        result = await set_ag_states(ble_obj, cmdModeChange)
-        if not result:
-            raise RuntimeError(f"Error changing mode to {cmdModeChange}")
-    else:
-        raise ValueError(f"{cmdModeChange} not a recognised command")
+    # Change mode if requested
+    expected_state = _get_expected_state_after_disconnect(cmdModeChange)
     
-    # disconnect from ble
+    if cmdModeChange:
+        await set_ag_states(ble_obj, mode=cmdModeChange)
+    
+    # Disconnect and reconnect
     logger.info("Disconnecting from AG")
     await ble_obj.disconnect()
-
     countdown_timer(2)
-
     await ble_obj.connect()
+    
+    # Verify final state
+    ag_state = await test_command(ble_obj, "GETINFO")
+    result = ag_state.ag_state_check(*expected_state)
+    
+    if not result[0]:
+        logger.error(f"Unexpected state after disconnect: {result[1]}")
+        return False
+    
+    return True
 
-    # read current status of the device
-    await ble_obj.send_command(pg.generate_command_packet("GETINFO"))
-    response = ble_obj.get_response()
-    ag_state = pg.parse_info_response(response)
-
-    if cmdModeChange == None:
-        result = ag_state.ag_state_check(ag_info.AG_MODE.AUTO, ag_info.AG_STATE.ON, ag_info.AG_STATE.ON)
-        if result[0] != True:
-            logger.info(f"ERROR: in Theft detection by 1 CHRAGEOFF + BLE Disconnect")
-            logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-            return False
+def _get_expected_state_after_disconnect(cmdModeChange):
+    """Determine expected state based on mode"""
+    if cmdModeChange is None:
+        # AUTO mode - theft should trigger
+        return (ag_info.AG_MODE.AUTO, ag_info.AG_STATE.ON, ag_info.AG_STATE.ON)
+    elif cmdModeChange == 'MANUAL':
+        return (ag_info.AG_MODE.MANUAL, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
+    elif cmdModeChange == 'SERVICE':
+        return (ag_info.AG_MODE.SERVICE, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
     else:
-        result = ag_state.ag_state_check(ag_mode, ag_info.AG_STATE.OFF, ag_info.AG_STATE.OFF)
-        if result[0] != True:
-            logger.info(f"ERROR: in Theft detection by 1 CHRAGEOFF + BLE Disconnect")
-            logger.info(f"{result[1]["mode"]} {result[1]["relay"]} {result[1]["siren"]}")
-            return False
+        raise ValueError(f"Unknown mode: {cmdModeChange}")
 
+
+async def auto_twoChargeoff_oneChargeon(ble_obj: ble_manager.BLEManager) -> bool:
+    """2 CHARGEOFF + 1 CHARGEON within 20s - should NOT trigger theft"""
+    logger.info("2 CHARGEOFF + 1 CHARGEON (theft don't detect test)")
+    
+    await test_command(ble_obj, "CHARGEON")
+    
+    for _ in range(2):
+        countdown_timer(5)
+        await test_command(ble_obj, "CHARGEOFF")
+    
+    countdown_timer(5)
+    ag_state = await test_command(ble_obj, "CHARGEON")
+    countdown_timer(2)
+    
+    # Should NOT trigger theft (chargeon resets counter)
+    result = ag_state.ag_state_check(
+        ag_info.AG_MODE.AUTO, 
+        ag_info.AG_STATE.OFF,  # Fixed: should be OFF
+        ag_info.AG_STATE.OFF   # Fixed: should be OFF
+    )
+    
+    if not result[0]:
+        logger.error(f"Theft incorrectly triggered: {result[1]}")
+        return False
+    
+    logger.info("Theft correctly NOT detected (CHARGEON resets counter)")
     return True
 
 
-async def test_scenario_5(ble_obj: ble_manager.BLEManager) -> bool:
-    """2 CHARGEOFFs before MODE change to MANUAL, SERVICE, then send 3rd CHARGEOFF
-    Then validate the response.
-    """
-    logger.info("test_scenario_5 : 2 CHARGEOFFs befor MODE change to MANUAL, SERVICE, then send 3rd CHARGEOFF")
+async def set_ag_states(
+    ble_obj: ble_manager.BLEManager, 
+    mode: str = 'AUTO', 
+    relay: str = 'OFF', 
+    siren: str = 'OFF'
+) -> bool:
+    """Set AG to desired state atomically"""
     
-    for agMode in (ag_info.AG_MODE.MANUAL, ag_info.AG_MODE.SERVICE):
-        if agMode == ag_info.AG_MODE.MANUAL:
-            modeChangeCmd = "SETMODEMANUAL"
-        elif agMode == ag_info.AG_MODE.SERVICE:
-            modeChangeCmd = "SETMODESERVICE"
-        else:
-            raise ValueError("Invalid mode here")
-        
-        # put AG in its default state
-        await set_ag_states(ble_obj)
-
-        # send 1st CHARGEOFF
-        await ble_obj.send_command(pg.generate_command_packet('CHARGEOFF'))
-        logger.info("1st CHARGEFOFF sent")
-        countdown_timer(5)
-
-        # send 2nd CHARGEOFF
-        await ble_obj.send_command(pg.generate_command_packet('CHARGEOFF'))
-        logger.info("2nd CHARGEFOFF sent")
-        countdown_timer(5)
-
-        # change mode to agMode and verify the result
-        await ble_obj.send_command(pg.generate_command_packet(modeChangeCmd))
-        logger.info(f"mode changed to {agMode}")
-
-        # wait for 10 s
-        countdown_timer(10)
-
-        # send 3rd CHARGEOFF
-        await ble_obj.send_command(pg.generate_command_packet('CHARGEOFF'))
-        logger.info("3rd CHARGEFOFF sent")
-
-        # read current status of the device
-        await ble_obj.send_command(pg.generate_command_packet("GETINFO"))
-        response = ble_obj.get_response()
-        ag_state_new = pg.parse_info_response(response)
-
-        # verify Relay and siren are on
-        if ag_state_new.mode != agMode or ag_state_new.relay != ag_info.AG_STATE.OFF or ag_state_new.siren != ag_info.AG_STATE.OFF:
-            logger.info(f"Failed test_scenario_5 in {agMode}")
-            logger.info(f"mode:{ag_state_new.mode} relay:{ag_state_new.relay} siren:{ag_state_new.siren}")
-            return False
-
-    return True
-
-
-async def set_ag_states(ble_obj:ble_manager.BLEManager, mode: str='AUTO', relay:str = 'OFF', siren: str = 'OFF') -> bool:
-    """
-    Function for setting the AG states to a desired value.
-    Used during the Testing and development of this test application.
-    """
-    mode = mode.upper()
-    relay = relay.upper()
-    siren = siren.upper()
-
-    cmdMode: str = ""
-    cmdRelay: str = ""
-    cmdSiren: str = ""
-
-    if mode == 'AUTO' or mode == "AUTOMATIC":
-        cmdMode = "SETMODEAUTOMATIC"
-        ag_mode = ag_info.AG_MODE.AUTO
-    elif mode == "MANUAL":
-        cmdMode = "SETMODEMANUAL"
-        ag_mode = ag_info.AG_MODE.MANUAL
-    elif mode == "SERVICE":
-        cmdMode = "SETMODESERVICE"
-        ag_mode = ag_info.AG_MODE.SERVICE
-    else:
-        raise ValueError("Invalid MODE passed")
-
-    if relay == "ON":
-        cmdRelay = "RELAYON"
-        ag_relay = ag_info.AG_STATE.ON
-    elif relay == "OFF":
-        cmdRelay = "RELAYOFF"
-        ag_relay = ag_info.AG_STATE.OFF
-    else:
-        raise ValueError("Invalid Relay state passed")
-
-    if siren == "ON":
-        cmdSiren = "SRNON"
-        ag_siren = ag_info.AG_STATE.ON
-    elif siren == "OFF":
-        cmdSiren = "SRNOFF"
-        ag_siren = ag_info.AG_STATE.OFF
-    else:
-        raise ValueError("Invalid Siron state passed")
+    # Mode configuration mappings
+    MODE_CONFIG = {
+        'AUTO': ("SETMODEAUTOMATIC", ag_info.AG_MODE.AUTO),
+        'AUTOMATIC': ("SETMODEAUTOMATIC", ag_info.AG_MODE.AUTO),
+        'MANUAL': ("SETMODEMANUAL", ag_info.AG_MODE.MANUAL),
+        'SERVICE': ("SETMODESERVICE", ag_info.AG_MODE.SERVICE),
+    }
     
-    # Change mode
-    ag_state = await test_command(ble_obj, cmdMode)
-    result = ag_state.ag_state_check(mode=ag_mode)
-    if result[0] != True:
-        raise RuntimeError(f"Error in command {cmdMode}")
+    # State configuration mappings
+    STATE_CONFIG = {
+        'ON': ("ON", ag_info.AG_STATE.ON),
+        'OFF': ("OFF", ag_info.AG_STATE.OFF),
+    }
     
-    # Change Relay state
-    ag_state = await test_command(ble_obj, cmdRelay)
-    result = ag_state.ag_state_check(relay=ag_relay)
-    if result[0] != True:
-        raise RuntimeError(f"Error in command {cmdRelay}")
+    # Validate and get configs
+    try:
+        mode_cmd, ag_mode = MODE_CONFIG[mode.upper()]
+        relay_cmd = f"RELAY{STATE_CONFIG[relay.upper()][0]}"
+        ag_relay_state = STATE_CONFIG[relay.upper()][1]
+        siren_cmd = f"SRN{STATE_CONFIG[siren.upper()][0]}"
+        ag_siren_state = STATE_CONFIG[siren.upper()][1]
+    except KeyError as e:
+        raise ValueError(f"Invalid state parameter: {e}")
     
-    # Change in Siren state
-    ag_state = await test_command(ble_obj, cmdSiren)
-    result = ag_state.ag_state_check(siren=ag_siren)
-    if result[0] != True:
-        raise RuntimeError(f"Error in command {cmdSiren}")
+    # Execute state changes
+    state_changes = [
+        (mode_cmd, {"mode": ag_mode}),
+        (relay_cmd, {"relay": ag_relay_state}),
+        (siren_cmd, {"siren": ag_siren_state}),
+    ]
     
+    for cmd, expected_state in state_changes:
+        ag_state = await test_command(ble_obj, cmd)
+        result = ag_state.ag_state_check(**expected_state)
+        if not result[0]:
+            raise RuntimeError(f"Failed to execute {cmd}: {result[1]}")
+    
+    logger.info(f"AG state set: {mode}/{relay}/{siren}")
     return True
