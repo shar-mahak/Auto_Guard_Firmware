@@ -21,7 +21,7 @@ def countdown_timer(seconds):
         seconds -= 1
 
 
-async def test_command(ble_obj: ble_manager.BLEManager, command: str) -> ag_info.AG:
+async def test_command(ble_obj: ble_manager.BLEManager, command: str) -> ag_info.AG_CLASS:
     """Sends command and retrieves AG state with error handling"""
     try:
         await asyncio.wait_for(ble_obj.send_command(pg.generate_command_packet(command)), timeout=5)

@@ -4,12 +4,19 @@ class AG_MODE(Enum):
     MANUAL = 0
     AUTO = 1
     SERVICE = 2
+    UNDEFINED = 3
+
+    def __str__(self) -> str:
+        return self.name
 
 class AG_STATE(Enum):
     OFF = 0
     ON = 1
+    
+    def __str__(self) -> str:
+        return self.name
 
-class AG():
+class AG_CLASS():
     def __init__(self,
                 mode: AG_MODE = AG_MODE.AUTO, 
                 relay: AG_STATE = AG_STATE.OFF,
@@ -124,8 +131,9 @@ class AG():
 
         return overall_match, status
 
+AG = AG_CLASS()
 
 if __name__ == "__main__":
-    ag_obj_new = AG()
+    ag_obj_new = AG_CLASS()
     a = ag_obj_new.ag_state_check(AG_MODE.AUTO, None, None)
     print(a)

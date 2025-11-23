@@ -73,7 +73,9 @@ def generate_test_report(results: dict):
     with open(f"test_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json", "w") as f:
         json.dump(report, f, indent=2)
     
-    logger.info(f"\n{'='*50}\nTest Summary: {report['passed']}/{report['total_tests']} passed\n{'='*50}")
+    logger.info(f"{'='*50}")
+    logger.info(f"Test Summary: {report['passed']}/{report['total_tests']} passed")
+    logger.info(f"{'='*50}")
 
 
 async def main(ble_obj: ble_manager.BLEManager):
