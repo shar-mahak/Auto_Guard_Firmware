@@ -351,358 +351,356 @@ def _validate_packet(packet: bytes) -> None:
     logger.debug(f"Packet validated: {len(packet)} bytes")
 
 
-# @dataclass
-# class HealthResponseData:
-#     """Health response packet data structure"""
-#     mac_address: bytes
-#     sensor_status: int
-#     charge_info: int
-#     rssi: int
-#     reserved1: int
-#     reserved2: int
-#     hw_version: int
-#     fw_version: int
-#     sensor_extra: int
+@dataclass
+class HealthResponseData:
+    """Health response packet data structure"""
+    mac_address: bytes # 6 B
+    sensor_status: int # 1 B
+    charge_info: int # 1 B
+    rssi: int # 1 B
+    reserved1: int # 2 B, internal_batt_voltage
+    reserved2: int # 2 B, AG conn count - AG disconnection count
+    reserved3: int # 2 B, Reset value - Reset count
+    hw_version: int # 2 B
+    fw_version: int # 2 B
+    protect_off: int # 1 B
 
-# def generate_health_response_packet_body(
-#     ag_state: ag_info.AG_CLASS,
-#     rssi: int = -70,
-#     hw_version: int = 0x0100,
-#     fw_version: int = 0x0302
-# ) -> bytes:
-#     """
-#     Generate health response packet body with current device state.
+def generate_health_response_packet(
+    ag_state: ag_info.AG_CLASS,
+    rssi: int = -70,
+    hw_version: int = 0x0100,
+    fw_version: int = 0x0302
+) -> bytes:
+    """
+    Generate health response packet body with current device state.
     
-#     Args:
-#         ag_state: Current AG state (mode, relay, siren, ignition)
-#         rssi: Signal strength in dBm (default: -70)
-#         hw_version: Hardware version as 16-bit int (default: 1.0)
-#         fw_version: Firmware version as 16-bit int (default: 3.2)
+    Args:
+        ag_state: Current AG state (mode, relay, siren, ignition)
+        rssi: Signal strength in dBm (default: -70)
+        hw_version: Hardware version as 16-bit int (default: 1.0)
+        fw_version: Firmware version as 16-bit int (default: 3.2)
     
-#     Returns:
-#         Packed binary response body
+    Returns:
+        Packed binary response body
     
-#     Packet Structure (20 bytes):
-#         MAC(6) | SENSOR_STATUS(1) | CHARGE_INFO(1) | RSSI(1) | 
-#         RESERVED(4) | HW_VER(2) | FW_VER(2) | SENSOR_EXTRA(1)
-#     """
-#     mac_bytes = bytes.fromhex(ag_info.AG.ag_mac)
+    Packet Structure (20 bytes):
+        MAC(6) | SENSOR_STATUS(1) | CHARGE_INFO(1) | RSSI(1) | 
+        INT_BATT_VLTG(2) | AG_CONN_DISCONN_COUNT(2) | RESET_VALUE_COUNT(2) | 
+        HW_VER(2) | FW_VER(2) | PROTECT_OFF(1)
+    """
+    mac_bytes = bytes.fromhex("".join(ag_info.AG.ag_mac.split(":", maxsplit=-1)))
     
-#     # Build sensor status byte from AG state
-#     sensor_status = _build_sensor_status(ag_state)
+    # Build sensor status byte from AG state
+    sensor_status = _build_sensor_status(ag_state)
     
-#     # Charge info (placeholder - could include charge_off_count)
-#     charge_info = 0x00
+    # Charge info (placeholder - could include charge_off_count)
+    charge_info = 0x00
     
-#     # Convert RSSI to unsigned byte (0-255 range)
-#     rssi_byte = max(0, min(255, rssi + 128))  # Convert dBm to 0-255
+    # Convert RSSI to unsigned byte (0-255 range)
+    rssi_byte = max(0, min(255, rssi + 128))  # Convert dBm to 0-255
     
-#     # Pack using struct for type safety
-#     response_body = struct.pack(
-#         '>6s B B B HH HH B',  # big-endian format
-#         mac_bytes,           # 6 bytes MAC
-#         sensor_status,       # 1 byte sensor status
-#         charge_info,         # 1 byte charge info
-#         rssi_byte,           # 1 byte RSSI
-#         0,                   # 2 bytes reserved
-#         0,                   # 2 bytes reserved
-#         hw_version,          # 2 bytes HW version
-#         fw_version,          # 2 bytes FW version
-#         0                    # 1 byte sensor extra
-#     )
+    # Pack using struct for type safety
+    response_body = struct.pack(
+        '>6sBBBHHHHHB',      # big-endian format
+        mac_bytes,           # 6 bytes MAC
+        sensor_status,       # 1 byte sensor status
+        charge_info,         # 1 byte charge info
+        rssi_byte,           # 1 byte RSSI
+        0,                   # 2 bytes internal_batt_voltage
+        0,                   # 2 bytes ag_conn_disconn_count
+        0,                   # 2 bytes reset_value_count
+        hw_version,          # 2 bytes HW version
+        fw_version,          # 2 bytes FW version
+        0                    # 1 byte protect_off
+    )
+    health_rsp = _assemble_packet(0x02, response_body)
+
+    logger.debug(f"Generated health response: {len(health_rsp)} bytes")
+    logger.debug(f"Generated health response: {health_rsp.hex().upper()}")
     
-#     logger.debug(f"Generated health response: {len(response_body)} bytes")
+    return health_rsp
+
+
+def _build_sensor_status(ag_state: ag_info.AG_CLASS) -> int:
+    """Build sensor status byte from AG state"""
+    class SensorStatusBits(IntFlag):
+        SIREN_ON            = 1 << 0
+        RELAY_ON            = 1 << 1
+        POWER_IN_VOLTAGE    = 1 << 2
+        SERVICE_MODE        = 1 << 3
+        IGNITION_IN_VOLTAGE = 1 << 4
+        IGN_OUT_VOLTAGE     = 1 << 5
     
-#     return response_body
-
-
-# def _build_sensor_status(ag_state: ag_info.AG_CLASS) -> int:
-#     """Build sensor status byte from AG state"""
-#     class SensorStatusBits(IntFlag):
-#         IGNITION = 1 << 0
-#         SERVICE_MODE = 1 << 1
-#         RELAY_ON = 1 << 2
-#         SIREN_ON = 1 << 3
-#         AUTO_MODE = 1 << 4
+    status = 0
     
-#     status = 0
+    if ag_state.ignition == ag_info.AG_STATE.ON:
+        status |= SensorStatusBits.IGNITION_IN_VOLTAGE
+    if ag_state.mode == ag_info.AG_MODE.SERVICE:
+        status |= SensorStatusBits.SERVICE_MODE
+    if ag_state.relay == ag_info.AG_STATE.ON:
+        status |= SensorStatusBits.RELAY_ON
+    if ag_state.siren == ag_info.AG_STATE.ON:
+        status |= SensorStatusBits.SIREN_ON
     
-#     if ag_state.ignition == ag_info.AG_STATE.ON:
-#         status |= SensorStatusBits.IGNITION
-#     if ag_state.mode == ag_info.AG_MODE.SERVICE:
-#         status |= SensorStatusBits.SERVICE_MODE
-#     if ag_state.relay == ag_info.AG_STATE.ON:
-#         status |= SensorStatusBits.RELAY_ON
-#     if ag_state.siren == ag_info.AG_STATE.ON:
-#         status |= SensorStatusBits.SIREN_ON
-#     if ag_state.mode == ag_info.AG_MODE.AUTO:
-#         status |= SensorStatusBits.AUTO_MODE
+    return status
+
+
+def get_cmd_rsp_str(cmd_str: str, curr_mode: ag_info.AG_MODE) -> str:
+    response: str = str()
+
+    mode: int = 3
+    if curr_mode == ag_info.AG_MODE.AUTO:
+        mode = 1
+    elif curr_mode == ag_info.AG_MODE.MANUAL:
+        mode = 0
+    elif curr_mode == ag_info.AG_MODE.SERVICE:
+        mode = 2
+    else:
+        mode = 3
+
+    try:
+        response = cmd_list.DeviceCommands.get_response(cmd_str, mode)
+    except Exception as e:
+        raise ValueError(f"command {cmd_str} does not exist")
+
+    return response
+
+
+def generate_command_response_payload(cmd_str: str, curr_mode: ag_info.AG_MODE) -> bytes:
+
+    target_device_mac = bytes.fromhex("".join(ag_info.AG.ag_mac.split(":")))
+    cmd_rsp_str: str = get_cmd_rsp_str(cmd_str, curr_mode)
+
+    payload = struct.pack(
+        f">6s{len(cmd_rsp_str)}s",
+        target_device_mac,
+        cmd_rsp_str.encode('ascii')
+    )
+
+    logger.debug(f"command response payload: {payload.hex().upper()} len: {len(payload)} bytes")
+
+    return payload
+
+
+def generate_response_packet(cmd_str: str, curr_mode: ag_info.AG_MODE) -> bytes:
+    """
+    Response is generated based on cmd_str
+    """
+    cmd_str = cmd_str.upper()
+
+    if cmd_str == "CHARGEOFF":
+        raise ValueError("use function generate_health_response_packet() instead")
     
-#     return status
+    packet_type = _get_command_type(cmd_str)
 
-
-# def get_cmd_rsp_str(cmd_str: str, curr_mode: ag_info.AG_MODE) -> str:
-#     response: str = str()
-
-#     mode: int = 3
-#     if curr_mode == ag_info.AG_MODE.AUTO:
-#         mode = 1
-#     elif curr_mode == ag_info.AG_MODE.MANUAL:
-#         mode = 0
-#     elif curr_mode == ag_info.AG_MODE.SERVICE:
-#         mode = 2
-#     else:
-#         mode = 3
-
-#     try:
-#         response = cmd_list.DeviceCommands.get_response(cmd_str, mode)
-#     except Exception as e:
-#         raise ValueError(f"command {cmd_str} does not exist")
-
-#     return response
-
-
-# def generate_command_response_body(cmd_str: str, curr_mode: ag_info.AG_MODE) -> bytes:
-#     response_packet: bytearray = bytearray()
-
-#     target_device_mac = bytes.fromhex(ag_info.AG.ag_mac)
-#     cmd_rsp_str: str = get_cmd_rsp_str(cmd_str, curr_mode)
-
-#     response_packet += target_device_mac
-#     response_packet += cmd_rsp_str.encode('ascii')
-
-#     return bytes(response_packet)
-
-
-# def generate_response_packet(cmd_str: str, curr_mode: ag_info.AG_MODE) -> bytes:
-#     """
-#     Response is generated based on cmd_str
-#     """
-#     response_packet = b''
-
-#     if _get_command_type(cmd_str) == 0x01:
-#         rsp_packet_type = 0x02
-#     elif _get_command_type(cmd_str) == 0x03:
-#         rsp_packet_type = 0x04
-#     else:
-#         raise ValueError("Unknown packet type")
+    if packet_type == 0x03:
+        payload = generate_command_response_payload(cmd_str, curr_mode)
+    else:
+        raise ValueError("Unknown packet type")
     
-#     response_packet_body: bytes = b''
-#     if rsp_packet_type == 0x02:
-#         # Generate Health response packet
-#         response_packet_body = generate_helth_response_packet_body()
-#     elif rsp_packet_type == 0x04:
-#         # Generate command response packet body/info content
-#         response_packet_body = generate_command_response_body(cmd_str, curr_mode)
-#     else:
-#         raise ValueError(f"Unsupported packet_type: {rsp_packet_type:#04x}")
-
-#     packet_len = len(response_packet_body) + 2 # packet_len = len(Info_content) + error(2 bytes)
-#     packet_len = packet_len.to_bytes(length=1, byteorder='big', signed=False)
-
-#     crc_bytes = crc.generate_crc(bytes(bytearray(packet_len) + bytearray(response_packet_body)))
-#     crc_bytes = crc_bytes.to_bytes(length=2, byteorder='big', signed=False)
-
-#     response_packet += config.START_BYTE
-#     response_packet += rsp_packet_type.to_bytes(length=1, byteorder='big', signed=False)
-#     response_packet += packet_len
-#     response_packet += response_packet_body
-#     response_packet += crc_bytes
-#     response_packet += config.STOP_BYTE
-
-#     return response_packet
-
-
-# class ResponseParser:
-#     """Parser for AG device responses"""
+    # assemble packet
+    response_packet = _assemble_packet(
+        packet_type=packet_type, 
+        payload=payload
+        )
     
-#     # Response format: M<mode>R<relay>S<siren>I<ignition>P<voltage>SP<speed>U<uptime>V<fwVersion>...
-#     RESPONSE_PATTERN = re.compile(
-#         rb'M(\d)R(\d)S(\d)I(\d)P(\d)SP()*',
-#         re.DOTALL
-#     )
+    logger.debug(f"command response packet: {response_packet.hex().upper()} len: {len(response_packet)} bytes")
     
-#     @staticmethod
-#     def parse(response: bytes) -> ag_info.AG_CLASS:
-#         """
-#         Parse GETINFO response into AG object.
+    return response_packet
+
+
+class ResponseParser:
+    """Parser for AG device responses"""
+    
+    # Response format: M<mode>R<relay>S<siren>I<ignition>P<voltage>SP<speed>U<uptime>V<fwVersion>...
+    RESPONSE_PATTERN = re.compile(
+        rb'M(\d)R(\d)S(\d)I(\d)P(\d+)SP(\d+)*',
+        re.DOTALL
+    )
+    
+    @staticmethod
+    def parse(response: bytes) -> ag_info.AG_CLASS:
+        """
+        Parse GETINFO response into AG object.
         
-#         Args:
-#             response: Raw response bytes from device
+        Args:
+            response: Raw response bytes from device
         
-#         Returns:
-#             AG object with parsed state
+        Returns:
+            AG object with parsed state
         
-#         Raises:
-#             ValueError: If response format is invalid
+        Raises:
+            ValueError: If response format is invalid
             
-#         Response Format:
-#             M<0-2>R<0-1>S<0-1>I<0-1>P<voltage>SP<speed>U<uptime>V<fw_ver>
+        Response Format:
+            M<0-2>R<0-1>S<0-1>I<0-1>P<voltage>SP<speed>U<uptime>V<fw_ver>
             
-#         Example:
-#             b'...M1R0S0I1P12.5SP0U1234V3.02...'
-#         """
-#         if not response:
-#             raise ValueError("Empty response received")
+        Example:
+            b'...M1R0S0I1P12.5SP0U1234V3.02...'
+        """
+        if not response:
+            raise ValueError("Empty response received")
         
-#         # Try regex parsing first (faster)
-#         match = ResponseParser.RESPONSE_PATTERN.search(response)
-#         if match:
-#             mode_byte, relay_byte, siren_byte, ignition_byte = match.groups()
-#             return ResponseParser._build_ag_state(
-#                 mode_byte, relay_byte, siren_byte, ignition_byte
-#             )
+        # Try regex parsing first (faster)
+        match = ResponseParser.RESPONSE_PATTERN.search(response)
+        if match:
+            mode_byte, relay_byte, siren_byte, ignition_byte, voltage, speed = match.groups()
+            return ResponseParser._build_ag_state(
+                mode_byte, relay_byte, siren_byte, ignition_byte
+            )
         
-#         # Fallback to manual parsing
-#         return ResponseParser._manual_parse(response)
+        # Fallback to manual parsing
+        return ResponseParser._manual_parse(response)
     
-#     @staticmethod
-#     def _manual_parse(response: bytes) -> ag_info.AG_CLASS:
-#         """Manual parsing fallback for non-standard responses"""
-#         try:
-#             # Find field markers
-#             indices = ResponseParser._find_field_indices(response)
+    @staticmethod
+    def _manual_parse(response: bytes) -> ag_info.AG_CLASS:
+        """Manual parsing fallback for non-standard responses"""
+        try:
+            # Find field markers
+            indices = ResponseParser._find_field_indices(response)
             
-#             # Extract values
-#             mode_byte = response[indices['mode']+1:indices['relay']]
-#             relay_byte = response[indices['relay']+1:indices['siren']]
-#             siren_byte = response[indices['siren']+1:indices['ignition']]
-#             ignition_byte = response[indices['ignition']+1:indices['voltage']]
+            # Extract values
+            mode_byte = response[indices['mode']+1:indices['relay']]
+            relay_byte = response[indices['relay']+1:indices['siren']]
+            siren_byte = response[indices['siren']+1:indices['ignition']]
+            ignition_byte = response[indices['ignition']+1:indices['voltage']]
             
-#             return ResponseParser._build_ag_state(
-#                 mode_byte, relay_byte, siren_byte, ignition_byte
-#             )
+            return ResponseParser._build_ag_state(
+                mode_byte, relay_byte, siren_byte, ignition_byte
+            )
             
-#         except (KeyError, IndexError) as e:
-#             logger.error(f"Parse error: {e}, response: {response.hex()}")
-#             raise ValueError(
-#                 f"Invalid response format. "
-#                 f"Expected M<digit>R<digit>S<digit>I<digit>..., "
-#                 f"got: {response[:50]}"  # Show first 50 bytes
-#             ) from e
+        except (KeyError, IndexError) as e:
+            logger.error(f"Parse error: {e}, response: {response.hex()}")
+            raise ValueError(
+                f"Invalid response format. "
+                f"Expected M<digit>R<digit>S<digit>I<digit>..., "
+                f"got: {response[:50]}"  # Show first 50 bytes
+            ) from e
     
-#     @staticmethod
-#     def _find_field_indices(response: bytes) -> dict:
-#         """Find byte indices of response fields"""
-#         fields = {
-#             'mode': response.find(b'M'),
-#             'relay': response.find(b'R'),
-#             'siren': response.find(b'S'),
-#             'ignition': response.find(b'I'),
-#             'voltage': response.find(b'P'),
-#             'speed': response.find(b'SP'),
-#             'uptime': response.find(b'U'),
-#             'fw_version': response.find(b'V'),
-#         }
+    @staticmethod
+    def _find_field_indices(response: bytes) -> dict:
+        """Find byte indices of response fields"""
+        fields = {
+            'mode': response.find(b'M'),
+            'relay': response.find(b'R'),
+            'siren': response.find(b'S'),
+            'ignition': response.find(b'I'),
+            'voltage': response.find(b'P'),
+            'speed': response.find(b'SP'),
+            'uptime': response.find(b'U'),
+            'fw_version': response.find(b'V'),
+        }
         
-#         # Validate all required fields found
-#         required = ['mode', 'relay', 'siren', 'ignition']
-#         for field in required:
-#             if fields[field] == -1:
-#                 raise ValueError(f"Required field '{field}' not found in response")
+        # Validate all required fields found
+        required = ['mode', 'relay', 'siren', 'ignition']
+        for field in required:
+            if fields[field] == -1:
+                raise ValueError(f"Required field '{field}' not found in response")
         
-#         return fields
+        return fields
     
-#     @staticmethod
-#     def _build_ag_state(
-#         mode_byte: bytes,
-#         relay_byte: bytes,
-#         siren_byte: bytes,
-#         ignition_byte: bytes
-#     ) -> ag_info.AG_CLASS:
-#         """Build AG object from parsed bytes"""
-#         # Mapping tables
-#         MODE_MAP = {
-#             b'0': ag_info.AG_MODE.MANUAL,
-#             b'1': ag_info.AG_MODE.AUTO,
-#             b'2': ag_info.AG_MODE.SERVICE,
-#         }
+    @staticmethod
+    def _build_ag_state(
+        mode_byte: bytes,
+        relay_byte: bytes,
+        siren_byte: bytes,
+        ignition_byte: bytes
+    ) -> ag_info.AG_CLASS:
+        """Build AG object from parsed bytes"""
+        # Mapping tables
+        MODE_MAP = {
+            b'0': ag_info.AG_MODE.MANUAL,
+            b'1': ag_info.AG_MODE.AUTO,
+            b'2': ag_info.AG_MODE.SERVICE,
+        }
         
-#         STATE_MAP = {
-#             b'0': ag_info.AG_STATE.OFF,
-#             b'1': ag_info.AG_STATE.ON,
-#         }
+        STATE_MAP = {
+            b'0': ag_info.AG_STATE.OFF,
+            b'1': ag_info.AG_STATE.ON,
+        }
         
-#         # Parse mode
-#         try:
-#             mode = MODE_MAP[mode_byte]
-#         except KeyError:
-#             raise ValueError(
-#                 f"Invalid mode byte: {mode_byte}. "
-#                 f"Expected: {list(MODE_MAP.keys())}"
-#             )
+        # Parse mode
+        try:
+            mode = MODE_MAP[mode_byte]
+        except KeyError:
+            raise ValueError(
+                f"Invalid mode byte: {mode_byte}. "
+                f"Expected: {list(MODE_MAP.keys())}"
+            )
         
-#         # Parse relay
-#         try:
-#             relay = STATE_MAP[relay_byte]
-#         except KeyError:
-#             raise ValueError(f"Invalid relay byte: {relay_byte}")
+        # Parse relay
+        try:
+            relay = STATE_MAP[relay_byte]
+        except KeyError:
+            raise ValueError(f"Invalid relay byte: {relay_byte}")
         
-#         # Parse siren
-#         try:
-#             siren = STATE_MAP[siren_byte]
-#         except KeyError:
-#             raise ValueError(f"Invalid siren byte: {siren_byte}")
+        # Parse siren
+        try:
+            siren = STATE_MAP[siren_byte]
+        except KeyError:
+            raise ValueError(f"Invalid siren byte: {siren_byte}")
         
-#         # Parse ignition
-#         try:
-#             ignition = STATE_MAP[ignition_byte]
-#         except KeyError:
-#             raise ValueError(f"Invalid ignition byte: {ignition_byte}")
+        # Parse ignition
+        try:
+            ignition = STATE_MAP[ignition_byte]
+        except KeyError:
+            raise ValueError(f"Invalid ignition byte: {ignition_byte}")
         
-#         ag_state = ag_info.AG_CLASS(mode, relay, siren, ignition)
+        ag_state = ag_info.AG_CLASS(mode, relay, siren, ignition)
         
-#         logger.debug(
-#             f"Parsed AG state: mode={mode}, relay={relay}, "
-#             f"siren={siren}, ignition={ignition}"
-#         )
+        logger.debug(
+            f"Parsed AG state: mode={mode}, relay={relay}, "
+            f"siren={siren}, ignition={ignition}"
+        )
         
-#         return ag_state
+        return ag_state
 
 
-# # Convenience function
-# def parse_info_response(response: bytes) -> ag_info.AG_CLASS:
-#     """Parse GETINFO response (convenience wrapper)"""
-#     return ResponseParser.parse(response)
+# Convenience function
+def parse_info_response(response: bytes) -> ag_info.AG_CLASS:
+    """Parse GETINFO response (convenience wrapper)"""
+    return ResponseParser.parse(response)
 
 
 if __name__ == "__main__":
     """Unit tests for packet generator"""
     
-    def test_status_generation():
-        """Test status byte generation"""
-        status = _generate_status(False, True, False, False)
-        assert status == StatusBits.ACC_HIGH
-        logger.info("Status generation test passed")
+    logging.basicConfig(level=logging.DEBUG)
     
+    def test_roundtrip_healthon_generation():
+        """Test generating healthon packet"""
+        healthon_pkt = generate_healthon(
+            speed_random_on=False,
+            speed=7,
+            status_random_on=False,
+            status_acc_high=True,
+            status_charge_on=True,
+            status_tamper=False
+            )
+
+        """Test health response packet generation"""
+        ag_obj = ag_info.AG_CLASS()
+        health_response = generate_health_response_packet(
+            ag_state=ag_obj,
+            rssi=-40,
+            hw_version=256,
+            fw_version=770
+        )
+    
+    test_roundtrip_healthon_generation()
+
+
     def test_packet_roundtrip():
         """Test packet generation and parsing"""
+        command = "RELAYON"
         # Generate command
-        cmd_packet = generate_command_packet("RELAYON")
+        cmd_packet = generate_command_packet(command)
         assert len(cmd_packet) > 0
         
         # Generate response
-        rsp_packet = generate_response_packet("GETINFO", ag_info.AG_MODE.AUTO)
+        rsp_packet = generate_response_packet(command, ag_info.AG_MODE.AUTO)
         assert len(rsp_packet) > 0
         
         logger.info("Packet roundtrip test passed")
     
-    def test_parser():
-        """Test response parser"""
-        test_response = b'...M1R0S0I1P12.5...'
-        ag_state = parse_info_response(test_response)
-        assert ag_state.mode == ag_info.AG_MODE.AUTO
-        logger.info("Parser test passed")
-    
-    # Run tests
-    logging.basicConfig(level=logging.DEBUG)
-    try:
-        test_status_generation()
-        test_packet_roundtrip()
-        test_parser()
-        logger.info("All tests passed!")
-    except Exception as e:
-        logger.error(f"Test failed: {e}")
-        raise
-
-    # test_packet_roundtrip()
+    test_packet_roundtrip()

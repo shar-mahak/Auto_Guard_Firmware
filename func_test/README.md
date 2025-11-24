@@ -64,7 +64,7 @@ Bit:  7   6   5   4   3   2        1        0
                           │        │        └─ 0=Low, 1=High
                           │        └────────── 0=Off, 1=On
                           └─────────────────── 0=Normal, 1=Triggered
-                          
+
 SPEED Byte: Speed of vehicle in km/h
 
 Example packet:
@@ -82,64 +82,127 @@ Example packet:
 
 ### HEALTH/CHARGEON RESPONSE PACKET STRUCTURE
 ```
-
-NEED TO VERIFY THIS PACKET SOMETHINGS WRONG HERE
-
+FRAME FORMAT
+--------------
 ┌─────────┬──────┬────────┬───────────────────┬──────┬───────┐
 │  START  │ TYPE │ LENGTH │      PAYLOAD      │ CRC  │ STOP  │
-│ (2 byte)│(1 B) │ (1 B)  │     (18 bytes)    │(2 B) │(2 B)  │
+│ (2 byte)│(1 B) │ (1 B)  │     (20 bytes)    │(2 B) │(2 B)  │
 └─────────┴──────┴────────┴───────────────────┴──────┴───────┘
                                     │
                                     ▼
-┌───────┬────────┬────────┬────────┬────────┬────────┬────────┬────────┬────────┐
-│  MAC  │ DATA_0 │ DATA_1 │ DATA_2 | DATA_3 | DATA_4 | DATA_5 | DATA_6 | DATA_7 |
-│ (6 B) │  (1 B) │  (1 B) │  (1 B) |  (2 B) |  (2 B) |  (2 B) |  (2 B) |  (1 B) |
-└───────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┘
+┌───────┬────────┬────────┬────────┬────────┬────────┬────────┬────────┬────────┬────────┐
+│  MAC  │ DATA_0 │ DATA_1 │ DATA_2 │ DATA_3 │ DATA_4 │ DATA_5 │ DATA_6 │ DATA_7 │ DATA_8 │
+│ (6 B) │  (1 B) │  (1 B) │  (1 B) │  (2 B) │  (2 B) │  (2 B) │  (2 B) │  (2 B) │  (1 B) │
+└───────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┘
 
-DATA_0 | SENSOR_STATUS (1 Byte):
-Bit:  7   6   5   4     3      2       1       0
-     [─] [─] [─] [─] [SIRON] [RELAY] [SERVICE] [IGN]
-                       │       │       │         │
-                       │       │       │         └─ Ignition: 0=Off, 1=On
-                       │       │       └─────────── Service: 0=Normal, 1=Active
-                       │       └─────────────────── Relay: 0=Off, 1=On
-                       └─────────────────────────── Siren: 0=Off, 1=On
 
-DATA_1 | CHARGE_INFO (1 Byte):
-CHARGE_SENSE + CHARGE_OFF_COUNT
+DATA_0 | SENSOR_STATUS (1 Byte)
+--------------------------------
 
-# DESCRIBE HOW CHARGE_INFO BYTES PROTOCOL HERE
+Bit numbering (LSB = bit 0):
 
-DATA_2 | RSSI (1 Byte):
+Bit:   7    6        5                4               3                 2                  1        0
+      [─]  [─]  [IGN_OUT_VOLTAGE] [IGN_IN_VOLTAGE] [MODE_SERVICE] [POWER_IN_VOLTAGE]    [RELAY]  [SIREN]
+                   │                │               │               │                    │        │
+                   │                │               │               │                    │        └─ Bit 0: SIREN (0 = Off, 1 = On)
+                   │                │               │               │                    └────────── Bit 1: RELAY (0 = Off, 1 = On)
+                   │                │               │               └─────────────────────────────── Bit 2: POWER_IN_VOLTAGE (0 = Undetected, 1 = Detected)
+                   │                │               └─────────────────────────────────────────────── Bit 3: MODE_SERVICE (0 = False, 1 = True)
+                   │                └─────────────────────────────────────────────────────────────── Bit 4: IGN_IN_VOLTAGE (0 = Undetected, 1 = Detected)
+                   └──────────────────────────────────────────────────────────────────────────────── Bit 5: IGN_OUT_VOLTAGE (0 = Undetected, 1 = Detected)
 
-DATA_3  | INTERNAL BATTERY VOLTAGE (2 Byte):
-in little endian
+Bits 6–7: Reserved (must be written as 0 and ignored on receive).
 
-DATA_4 | AG CONNECTION COUNT, AG DISCONNECTION COUNT(2 Byte):
 
-DATA_5 | HARDWARE_VERSION (2 Byte):
+DATA_1 | CHARGE_INFO (1 Byte)
+-----------------------------
 
-DATA_6 | FIRMWARE_VERSION (2 Byte):
+- If power_in_voltage > 1000 (same units as used for POWER_IN_VOLTAGE), then CHARGE_SENSE = 0x01.  
+- `charge_off_count`: number of charge‑off packets detected (max value 15).
 
-DATA_7 | PROTECT_ON (1 Byte):
+Bit allocation:
+
+- Bits 4–7: `CHARGE_SENSE`  
+- Bits 0–3: `CHARGE_OFF_COUNT`  
+
+
+DATA_2 | RSSI (1 Byte)
+----------------------
+
+- Contains the RSSI value (signed or unsigned as defined elsewhere in the spec).  
+
+
+DATA_3 | INTERNAL BATTERY VOLTAGE (2 Bytes)
+-------------------------------------------
+
+- Internal battery voltage in big‑endian order (MSB first, then LSB).  
+
+
+DATA_4 | AG CONNECTION COUNT / DISCONNECTION COUNT (2 Bytes)
+------------------------------------------------------------
+
+- Higher 8 bits (MSB): AG connection count.  
+- Lower 8 bits (LSB): AG disconnection count.  
+
+
+DATA_5 | RESET VALUE / RESET COUNT (2 Bytes)
+--------------------------------------------
+
+- Higher 8 bits (MSB): `reset_value_num`.  
+- Lower 8 bits (LSB): `reset_count`.  
+
+
+DATA_6 | HARDWARE_VERSION (2 Bytes)
+-----------------------------------
+
+- Higher 8 bits (MSB): hardware version raw value.  
+- Lower 8 bits (LSB): fixed 0x00.  
+- On the server, the MSB is converted to decimal, divided by 100, and reported as the HW version.  
+
+
+DATA_7 | FIRMWARE_VERSION (2 Bytes)
+-----------------------------------
+
+- Higher 8 bits (MSB): firmware version raw value.  
+- Lower 8 bits (LSB): fixed 0x00.  
+- On the server, the MSB is converted to decimal, divided by 100, and reported as the FW version.  
+
+
+DATA_8 | PROTECT_OFF (1 Byte)
+-----------------------------
+
+- `PROTECT_OFF` = 0x01 if mode is MANUAL.  
+- `PROTECT_OFF` = 0x00 otherwise.  
+
 
 Example packet:
-7878 02 18 AABBCCDDEEFF 0F 2A 55 0000 0000 0102 0304 01 XXXX 0D0A
-│    │  │  │            │  │  │  │    │    │    │    │   │    │
-│    │  │  │            │  │  │  │    │    │    │    │   │    └─ STOP
-│    │  │  │            │  │  │  │    │    │    │    │   └────── CRC
-│    │  │  │            │  │  │  │    │    │    │    └───────── PROTECT_ON=0x01
-│    │  │  │            │  │  │  │    │    │    └────────────── FW_VER=3.4
-│    │  │  │            │  │  │  │    │    └─────────────────── HW_VER=1.2
-│    │  │  │            │  │  │  │    └──────────────────────── Reserved / ()
-│    │  │  │            │  │  │  └───────────────────────────── Reserved / ()
-│    │  │  │            │  │  └──────────────────────────────── RSSI=85
-│    │  │  │            │  └─────────────────────────────────── CHARGE_INFO = CHARGE_SENSE + CHARGE_OFF_COUNT
-│    │  │  │            └────────────────────────────────────── SENSOR_STATUS
-│    │  │  └─────────────────────────────────────────────────── MAC Address
-│    │  └────────────────────────────────────────────────────── LENGTH=24
-│    └───────────────────────────────────────────────────────── TYPE=0x02
-└────────────────────────────────────────────────────────────── START
+----------------
+787802160000000000000000580000000000000100030200A4C90D0A
+
+|--|  |--| |--||------------| |--| |--| |--| |----| |----| |----| |----|  |--|  |--| |----| |----|
+7878   02   16  000000000000   00   00   58   0000   0000   0000   0100   0300   02   A4C9   0D0A
+  │     │    │        │         │   │    │     │      │      │      │      │      │    │      │
+  │     │    │        │         │   │    │     │      │      │      │      │      │    │      │
+START  TYPE  LEN     MAC     SENSOR CHG  RSSI RES1  RES2    RES3  HWVER  FWVER  PROT CRC     STOP
+(2B)  (1B) (1B)    (6B)       (1B) (1B)  (1B)  (2B)  (2B)   (2B)   (2B)  (2B)   (1B) (2B)    (2B)
+
+
+Field Mapping:
+- START:         7878      (2 bytes)    -- Start marker
+- TYPE:          02        (1 byte)     -- Packet type
+- LENGTH:        16        (1 byte)     -- User/data length (typically payload+CRC)
+- MAC ADDRESS:   000000000000 (6 bytes) -- Device MAC address
+- SENSOR STATUS: 00        (1 byte)     -- Sensor flags
+- CHARGE INFO:   00        (1 byte)     -- Charge sense + charge off count
+- RSSI:          58        (1 byte)     -- RSSI (signal strength, decimal 88)
+- RESERVED 1:    0000      (2 bytes)    -- Reserved (data_3)
+- RESERVED 2:    0000      (2 bytes)    -- Reserved (data_4)
+- RESERVED 3:    0000      (2 bytes)    -- Reserved (data_5)
+- HW VERSION:    0100      (2 bytes)    -- Hardware version
+- FW VERSION:    0300      (2 bytes)    -- Firmware version
+- PROTECT OFF:    02        (1 byte)     -- Protection status flag
+- CRC:           A4C9      (2 bytes)    -- CRC checksum
+- STOP:          0D0A      (2 bytes)    -- Packet end marker (\r\n)
 ```
 
 ### COMMAND REQUEST PACKET STRUCTURE
@@ -179,7 +242,7 @@ RELAYON command packet
                                     ▼
                         ┌───────┬──────────────────┐
                         │  MAC  │ CMD RESPONSE STR │
-                        │ (6 B) │     (1 B)        │
+                        │ (6 B) │     (x B)        │
                         └───────┴──────────────────┘
 
 Example packet:

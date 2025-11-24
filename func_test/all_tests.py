@@ -24,7 +24,11 @@ def countdown_timer(seconds):
 async def test_command(ble_obj: ble_manager.BLEManager, command: str) -> ag_info.AG_CLASS:
     """Sends command and retrieves AG state with error handling"""
     try:
-        await asyncio.wait_for(ble_obj.send_command(pg.generate_command_packet(command)), timeout=5)
+        if command.upper() == "CHARGEON":
+            await asyncio.wait_for(ble_obj.send_command(pg.generate_healthon()), timeout=5)
+        else:
+            await asyncio.wait_for(ble_obj.send_command(pg.generate_command_packet(command)), timeout=5)
+
         await asyncio.wait_for(ble_obj.send_command(pg.generate_command_packet("GETINFO")), timeout=5)
         response = ble_obj.get_response()
         if not response:
@@ -217,7 +221,13 @@ async def auto_theft_detect(ble_obj: ble_manager.BLEManager) -> bool:
     
     # Execute sequentially (can't parallelize due to device state dependencies)
     for test_name, test_coro in test_scenarios:
-        result = await test_coro
+        result = ""
+        try:
+            result = await test_coro
+        except Exception as e:
+            print(e)
+            raise
+        
         if not result:
             logger.error(f"{test_name} Failed")
             return False
@@ -296,7 +306,7 @@ async def auto_3_Chargeoff_test(ble_obj: ble_manager.BLEManager, cmdModeChange: 
     # Reset to AUTO mode
     await set_ag_states(ble_obj, mode='AUTO')
     await test_command(ble_obj, "CHARGEON")
-    
+
     # Send first 2 CHARGEOFFs
     for i in range(2):
         countdown_timer(5)
@@ -351,7 +361,7 @@ async def auto_x_Chargeoff_bleDisconnect_test(
     # Setup
     await set_ag_states(ble_obj)
     time.sleep(1)
-    await ble_obj.send_command(pg.generate_command_packet("CHARGEON"))
+    await ble_obj.send_command(pg.generate_healthon())
     
     # Send CHARGEOFFs
     for i in range(chargeoff_count):
@@ -433,6 +443,10 @@ async def set_ag_states(
 ) -> bool:
     """Set AG to desired state atomically"""
     
+    mode = mode.upper()
+    relay = relay.upper()
+    siren = siren.upper()
+
     # Mode configuration mappings
     MODE_CONFIG = {
         'AUTO': ("SETMODEAUTOMATIC", ag_info.AG_MODE.AUTO),
@@ -446,14 +460,14 @@ async def set_ag_states(
         'ON': ("ON", ag_info.AG_STATE.ON),
         'OFF': ("OFF", ag_info.AG_STATE.OFF),
     }
-    
+
     # Validate and get configs
     try:
-        mode_cmd, ag_mode = MODE_CONFIG[mode.upper()]
-        relay_cmd = f"RELAY{STATE_CONFIG[relay.upper()][0]}"
-        ag_relay_state = STATE_CONFIG[relay.upper()][1]
-        siren_cmd = f"SRN{STATE_CONFIG[siren.upper()][0]}"
-        ag_siren_state = STATE_CONFIG[siren.upper()][1]
+        mode_cmd, ag_mode = MODE_CONFIG[mode]
+        relay_cmd = f"RELAY{STATE_CONFIG[relay][0]}"
+        ag_relay_state = STATE_CONFIG[relay][1]
+        siren_cmd = f"SRN{STATE_CONFIG[siren][0]}"
+        ag_siren_state = STATE_CONFIG[siren][1]
     except KeyError as e:
         raise ValueError(f"Invalid state parameter: {e}")
     
@@ -470,5 +484,5 @@ async def set_ag_states(
         if not result[0]:
             raise RuntimeError(f"Failed to execute {cmd}: {result[1]}")
     
-    logger.info(f"AG state set: {mode}/{relay}/{siren}")
+    logger.info(f"AG state set: mode:{mode} relay:{relay} siren:{siren}")
     return True

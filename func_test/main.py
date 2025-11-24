@@ -83,7 +83,7 @@ async def main(ble_obj: ble_manager.BLEManager):
     
     try:
         await ble_obj.connect()
-        await ble_obj.send_command(pg.generate_command_packet("CHARGEON"))
+        await ble_obj.send_command(pg.generate_healthon())
         await all_tests.set_ag_states(ble_obj)
         
         # Run tests and collect results
