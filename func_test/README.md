@@ -23,15 +23,15 @@
 
 ## GENERAL STRUCTURE OF A PACKET
 ```
-                    ┌── Length calculated: PAYLOAD (10) + CRC (2) = 0x0C
+                    ┌── Length calculated: PAYLOAD (xx) + CRC (2) = 0x0C
                     |
 ┌─────────┬──────┬────────┬───────────────────┬──────┬───────┐
 │  START  │ TYPE │ LENGTH │      PAYLOAD      │ CRC  │ STOP  │
-│ (2 byte)│(1 B) │ (1 B)  │     (10 bytes)    │(2 B) │(2 B)  │
+│ (2 byte)│(1 B) │ (1 B)  │     (xx bytes)    │(2 B) │(2 B)  │
 └─────────┴──────┴────────┴───────────────────┴──────┴───────┘
                                                  │
                     CRC calculated over: ────────┘
-                    LENGTH (1) + PAYLOAD (10)
+                    LENGTH (1) + PAYLOAD (xx)
 
 
 START: 0x78 0x78
@@ -58,6 +58,7 @@ TYPE 0x04: COMMAND Packet response Type
                         └──────┴────────┴───────┘
 
 STATUS Byte:
+--------------
 Bit:  7   6   5   4   3   2        1        0
      [─] [─] [─] [─] [─] [TAMPER] [CHARGE] [ACC]
                           │        │        │
@@ -65,7 +66,16 @@ Bit:  7   6   5   4   3   2        1        0
                           │        └────────── 0=Off, 1=On
                           └─────────────────── 0=Normal, 1=Triggered
 
-SPEED Byte: Speed of vehicle in km/h
+STATUS Byte Flags
+------------------
+- BIT 0: ACC :- 
+- BIT 1: CHARGE :- Weather power is connected to GW device
+- BIT 2: TAMPER :- 
+
+
+SPEED Byte:
+-----------
+- Speed of vehicle in km/h
 
 Example packet:
 7878 01 0C 1122334455667788 00 11 4321 0D0A
@@ -230,6 +240,9 @@ RELAYON command packet
 │    │  └──────────────────────────────── LENGTH = xx bytes
 │    └─────────────────────────────────── TYPE = CHARGEON
 └──────────────────────────────────────── START marker
+
+
+7878 03 10 D4F98D077CA60000 53524E4F4E 0DEE 0D0A
 ```
 
 ### COMMAND RESPONSE PACKET STRUCTURE
