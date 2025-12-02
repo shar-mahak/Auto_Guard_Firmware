@@ -126,6 +126,18 @@ uint16_t firmware_version_get_decimal(void)
     return decimal;
 }
 
+uint8_t firmware_version_1byte(void)
+{
+    uint8_t major, minor, patch;
+    get_firmware_version_components(&major, &minor, &patch);
+    uint8_t retvalue = 0;
+    retvalue |= (major & 0x0F);
+    retvalue = retvalue << 4;
+    retvalue |= (minor & 0x0F);
+
+    return retvalue;
+}
+
 uint16_t hardware_version_get_decimal(void)
 {
     uint8_t major, minor, patch;
@@ -136,6 +148,18 @@ uint16_t hardware_version_get_decimal(void)
     uint16_t decimal = (major * 100) + (minor * 10) + patch;
     LOG_DBG("VERSION: Hardware decimal: %u.%u.%u -> %u (0x%02X)", major, minor, patch, decimal, decimal & 0xFF);
     return decimal;
+}
+
+uint8_t hardware_version_1byte(void)
+{
+    uint8_t major, minor, patch;
+    get_hardware_version_components(&major, &minor, &patch);
+    uint8_t retvalue = 0;
+    retvalue |= (major & 0x0F);
+    retvalue = retvalue << 4;
+    retvalue |= (minor & 0x0F);
+
+    return retvalue;
 }
 
 void firmware_version_print(void)

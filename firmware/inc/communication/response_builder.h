@@ -32,6 +32,7 @@ extern "C" {
  *       Total: 17 bytes
  */
 uint8_t build_health_response_content(uint8_t *content_buffer, uint8_t buffer_size);
+uint8_t build_health_response_content1(uint8_t *content_buffer, uint8_t buffer_size);
 
 /**
  * @brief Constructs a response packet buffer with specified content and metadata.

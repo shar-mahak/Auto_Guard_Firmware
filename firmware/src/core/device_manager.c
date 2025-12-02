@@ -379,8 +379,8 @@ void device_manager_print_status(void)
         (relay_is_speed_valid() ? "PEND/SPDOK" : "PEND/NO_SPD") : "NONE";
     
     // Siren Status
-    const char* siren_status = terminal_info.runtime.siron_status ? "ON" : "OFF";
-    const char* siren_mode = terminal_info.runtime.siron_status ? 
+    const char* siren_status = terminal_info.runtime.siren_settings.siren_status ? "ON" : "OFF";
+    const char* siren_mode = terminal_info.runtime.siren_settings.siren_status ? 
         (terminal_info.config.mode_settings.mode == 1 ? "AUTO" : "MAN") : "OFF";
     
     // Split status logging into multiple lines to avoid argument limit

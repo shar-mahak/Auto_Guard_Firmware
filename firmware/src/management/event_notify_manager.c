@@ -209,7 +209,7 @@ static void process_charge_on_event(void)
     }
     
     // Check if siren is on and turn it off (siren doesn't have trigger mode tracking)
-    if (terminal_info.runtime.siron_status) {
+    if (terminal_info.runtime.siren_settings.siren_status) {
         notify_siren_turn_off();
     }
 }

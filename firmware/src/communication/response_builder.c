@@ -6,6 +6,7 @@
 #include "utils/utils.h"
 #include <zephyr/logging/log.h>
 #include <string.h>
+#include "core/peripheral_info.h"
 
 #define MAX_RESPONSE_LEN 40  // Header(2) + Type(1) + Len(1) + Content(30) + CRC(2) + Stop(2) = 38, rounded to 40
 #define PACKET_HEADER_LEN 2
@@ -33,6 +34,8 @@ LOG_MODULE_REGISTER(response_builder, LOG_LEVEL_INF);
 
 // Static response buffer to avoid dynamic allocation
 static uint8_t response_buffer[MAX_RESPONSE_LEN];
+
+extern peripheral_info_t peripheral_info; 
 
 /**
  * @brief Build health packet response content according to ESP implementation
@@ -175,7 +178,7 @@ uint8_t build_health_response_content(uint8_t *content_buffer, uint8_t buffer_si
     // Build sensor_status byte according to protocol specification:
     uint8_t sensor_status = 0;
 
-    if (terminal_info.runtime.siron_status) {
+    if (terminal_info.runtime.siren_settings.siren_status) {
         sensor_status |= 0x01; // Bit 0: Siren status
     }
 
@@ -265,6 +268,75 @@ uint8_t build_health_response_content(uint8_t *content_buffer, uint8_t buffer_si
             sensor_status, data_0, data_1, data_2, data_3, data_4, hwversion, fwversion, protectionOff);
     
     return index; // Return actual content size
+}
+
+uint8_t build_health_response_content1(uint8_t *content_buffer, uint8_t buffer_size)
+{
+    /**
+     * @brief HEALTH RESPONSE PAYLOAD STRUCTURE
+     * MAC(6) + WHITELISTED_MAC(6) + FW_VER(1) + HW_VER(1) + RSSI(1) + 
+     * INT_BATT_V(1) + PWR_IN_V(1) + IGN_IN_V(1) + IGN_OUT_V(1) + 
+     * BOOST_OUT_V(1) + RELAY_SIREN_FLAGS(1) + STATUS_FLAGS(1) = 18 bytes
+     */
+    const uint8_t REQUIRED_SIZE = 18;
+    uint8_t index = 0;
+
+    // Validate buffer before proceeding
+    if (!content_buffer || buffer_size < REQUIRED_SIZE) {
+        LOG_ERR("RESP: Invalid buffer");
+        return 0;
+    }
+
+    // Firmware version (1 byte)
+    content_buffer[index++] = (uint8_t)firmware_version_1byte();
+
+    // Hardware version (1 byte)
+    content_buffer[index++] = (uint8_t)hardware_version_1byte();
+
+    // Voltage readings (5 bytes) - scaled by /100
+    content_buffer[index++] = (uint8_t)(terminal_info.runtime.int_batt_voltage / 100);
+    content_buffer[index++] = (uint8_t)(terminal_info.runtime.power_in_voltage / 100);
+    content_buffer[index++] = (uint8_t)(terminal_info.runtime.ign_in_voltage / 100);
+    content_buffer[index++] = (uint8_t)(terminal_info.runtime.ign_out_voltage / 100);
+
+    /**
+     * Relay/Siren status byte (1 byte):
+     * bit0     : Relay state (1=ON, 0=OFF)
+     * bit1-3   : Relay state change reason
+     * bit4     : Siren state (1=ON, 0=OFF)
+     * bit5-7   : Siren state change reason
+     */
+    content_buffer[index++] = 
+        (terminal_info.config.relay_settings.relay_status & 0x01) |
+        ((terminal_info.config.relay_settings.relay_triggered_mode & 0x07) << 1) |
+        ((terminal_info.runtime.siren_settings.siren_status & 0x01) << 4) |
+        ((terminal_info.runtime.siren_settings.siren_triggered_mode & 0x07) << 5);
+
+    /**
+     * System status flags byte (1 byte):
+     * bit0     : Relay ON pending
+     * bit1     : AG BLE status (1=Connected, 0=Advertising)
+     * bit2-3   : Operating mode
+     * bit4     : AG external power connected
+     * bit5     : Peripheral external power connected
+     * bit6     : BLE Security enabled
+     * bit7     : Reserved
+     */
+    content_buffer[index++] = 
+        (terminal_info.config.relay_settings.relay_on_pending & 0x01) |
+        ((peripheral_info.ble_connected & 0x01) << 1) |
+        ((terminal_info.config.mode_settings.mode & 0x03) << 2) |
+        (((terminal_info.runtime.power_in_voltage > 1000) & 0x01) << 4) |
+        ((peripheral_info.charger_connected & 0x01) << 5) |
+        ((terminal_info.config.ble_security_settings.ble_security_enabled & 0x01) << 6);
+
+    if (terminal_info.config.debug_data_enabled) {
+        // Extra debug data only if adding debug data is enabled
+
+        content_buffer[index++] = (uint8_t)terminal_info.runtime.rssi_val; // RSSI - Connection strength indicator (1 byte)
+        
+    }
+    return index; // Should always be REQUIRED_SIZE (18)
 }
 
 /**

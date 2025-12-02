@@ -124,7 +124,7 @@ uint8_t *handle_get_info(int value, uint8_t *rsp_len)
     
     uint8_t mode_val = terminal_info.config.mode_settings.mode;  // 0=MAN, 1=AUTO, 2=SVC
     uint8_t relay_status = terminal_info.config.relay_settings.relay_status ? 1 : 0;
-    uint8_t siren_status = terminal_info.runtime.siron_status ? 1 : 0;
+    uint8_t siren_status = terminal_info.runtime.siren_settings.siren_status ? 1 : 0;
     uint8_t ignition_status = terminal_info.runtime.ignition_status ? 1 : 0;
     
     // Truncate large values to fit in 24 bytes:

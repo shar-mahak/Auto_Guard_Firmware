@@ -35,6 +35,7 @@ static const command_entry_t command_table[] = {
     { "FACTORYRESET", handle_factory_reset },
     { "GETINFO",       handle_get_info },
     { "RESET",         handle_reset },
+    { "DEBUGDATA",      handle_add_debug_data },
     { NULL,            NULL }
 };
 

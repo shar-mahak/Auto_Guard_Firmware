@@ -151,7 +151,7 @@ static void handle_gw_health_packet(const uint8_t *data, uint16_t data_len, uint
 
     // Build health packet response content using dedicated function
     uint8_t health_content[19]; // Buffer for health content
-    uint8_t content_size = build_health_response_content(health_content, sizeof(health_content));
+    uint8_t content_size = build_health_response_content1(health_content, sizeof(health_content));
     
     if (content_size == 0) {
         LOG_ERR("PKT: Failed to build health response content");

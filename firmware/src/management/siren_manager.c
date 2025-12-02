@@ -69,7 +69,7 @@ int siren_manager_init(void)
     
     // Restore siren state from storage
     extern terminal_info_t terminal_info;
-    if (terminal_info.runtime.siron_status == SIRON_STATUS_ON) {
+    if (terminal_info.runtime.siren_settings.siren_status == SIRON_STATUS_ON) {
         // Restoring siren GPIO to ON state from storage (no logging needed)
         gpio_pin_set_dt(&siren, 1);
         // Start the 2-minute timer
@@ -101,7 +101,7 @@ bool siren_manager_turn_on(event_source_t source)
 
     // Check if siren is already ON (idempotent operation)
     extern terminal_info_t terminal_info;
-    if (terminal_info.runtime.siron_status == SIRON_STATUS_ON) {
+    if (terminal_info.runtime.siren_settings.siren_status == SIRON_STATUS_ON) {
         LOG_INF("SIREN: Already ON, ignoring duplicate request");
         k_mutex_unlock(&siren_operation_mutex);
         return true; // Return true since siren is already in desired state
@@ -121,7 +121,7 @@ bool siren_manager_turn_on(event_source_t source)
     }
 
     // Update device runtime with siren status and source
-    terminal_info.runtime.siron_status = SIRON_STATUS_ON;
+    terminal_info.runtime.siren_settings.siren_status = SIRON_STATUS_ON;
     // Note: We could add a siren_triggered_mode field to terminal_info if needed
     
     // Start the 2-minute auto-off timer
@@ -144,7 +144,7 @@ void siren_manager_turn_off(void)
 
     // Check if siren is already OFF (idempotent operation)
     extern terminal_info_t terminal_info;
-    if (terminal_info.runtime.siron_status == SIRON_STATUS_OFF) {
+    if (terminal_info.runtime.siren_settings.siren_status == SIRON_STATUS_OFF) {
         LOG_INF("SIREN: Already OFF, ignoring duplicate request");
         k_mutex_unlock(&siren_operation_mutex);
         return;
@@ -163,7 +163,7 @@ void siren_manager_turn_off(void)
         return;
     }
 
-    terminal_info.runtime.siron_status = SIRON_STATUS_OFF;
+    terminal_info.runtime.siren_settings.siren_status = SIRON_STATUS_OFF;
     
     // Stop the 2-minute auto-off timer
     siren_timer_active = false;
@@ -176,7 +176,7 @@ void siren_manager_turn_off(void)
 bool siren_manager_is_on(void)
 {
     extern terminal_info_t terminal_info;
-    return terminal_info.runtime.siron_status == SIRON_STATUS_ON;
+    return terminal_info.runtime.siren_settings.siren_status == SIRON_STATUS_ON;
 }
 
 // ============================================================================
@@ -211,7 +211,7 @@ void siren_manager_process_auto_logic(void)
     bool timer_expired = false;
     if (siren_timer_active) {
         extern terminal_info_t terminal_info;
-        if (terminal_info.runtime.siron_status == SIRON_STATUS_ON) {
+        if (terminal_info.runtime.siren_settings.siren_status == SIRON_STATUS_ON) {
             int64_t now = k_uptime_get();
             int64_t elapsed = now - siren_timer_start_time; // Read while holding mutex
             

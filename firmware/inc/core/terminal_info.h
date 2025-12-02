@@ -82,6 +82,8 @@ typedef struct __attribute__((packed)) {
         bool auto_relay_charge_ble; /**< Enable/disable auto relay for charge off + BLE disconnect */
         bool auto_relay_sim_remove; /**< Enable/disable auto relay for SIM remove + 3 packets */
     } auto_relay_settings;
+
+    bool debug_data_enabled;               /**< add debug data in HEALTHON response packet */
 } device_config_storage_t;
 
 /**
@@ -106,6 +108,8 @@ typedef struct {
     struct {
         uint32_t auto_off_timeout_ms;
         bool enable_auto_off;
+        bool siren_status;
+        uint8_t siren_triggered_mode;
     } siren_settings;
     
     // Event Notify Module Settings
@@ -148,7 +152,9 @@ typedef struct {
     uint32_t boost_out_voltage;            /**< Boost output voltage in mV */
     int32_t rssi_val;                      /**< RSSI value in dBm */
     uint32_t save_counter;                 /**< Save counter for tracking saves */
-    bool siron_status;                     /**< Siren status (ON/OFF) */
+
+    // siron_status now in device_config_runtime_t.siren_settings.siren_status
+    // bool siron_status;                     /**< Siren status (ON/OFF) */
 } device_config_runtime_t;
 
 // ============================================================================
@@ -180,7 +186,8 @@ typedef struct {
         .auto_relay_charge_off_3x = true, \
         .auto_relay_charge_ble = true, \
         .auto_relay_sim_remove = false \
-    } \
+    }, \
+    .debug_data_enabled = false \
 }
 
 /**
@@ -199,7 +206,9 @@ typedef struct {
     }, \
     .siren_settings = { \
         .auto_off_timeout_ms = TIMEOUT_2_MIN, /* 2 minutes */ \
-        .enable_auto_off = true \
+        .enable_auto_off = true, \
+        .siren_status = false, \
+        .siren_triggered_mode = 0, /* SIREN_TRIGGER_NONE */\
     }, \
     .event_notify_settings = { \
         .event_timeout_ms = TIMEOUT_1_MIN, /* 1 minute */ \
@@ -231,8 +240,7 @@ typedef struct {
     .ign_out_voltage = 0, \
     .boost_out_voltage = 0, \
     .rssi_val = 0, \
-    .save_counter = 0, \
-    .siron_status = false \
+    .save_counter = 0 \
 }
 
 

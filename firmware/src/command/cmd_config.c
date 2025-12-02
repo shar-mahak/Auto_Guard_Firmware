@@ -48,7 +48,7 @@ uint8_t *handle_mode_manual(int value, uint8_t *rsp_len)
         
         // If siren is on and relay was auto-triggered, likely siren was also auto-triggered
         // Turn off siren as well
-        if (terminal_info.runtime.siron_status) {
+        if (terminal_info.runtime.siren_settings.siren_status) {
             siren_manager_turn_off();
         }
     }
@@ -115,6 +115,13 @@ uint8_t *handle_auto_relay_sim_remove(int value, uint8_t *rsp_len)
     terminal_info.config.auto_relay_settings.auto_relay_sim_remove = (value != 0);
     return save_config_and_respond(CONTENT_ID_AUTO_RELAY_CONFIG_OK, CONTENT_ID_AUTO_RELAY_CONFIG_ERROR,
                                   "Auto relay SIM", rsp_len);
+}
+
+uint8_t *handle_add_debug_data(int value, uint8_t *rsp_len)
+{
+    terminal_info.config.debug_data_enabled = (value != 0);
+    return save_config_and_respond(CONTENT_ID_CONFIG_OK, CONTENT_ID_CONFIG_ERROR,
+                                  "En/dis debug bytes", rsp_len);
 }
 
 int cmd_config_init(void)
