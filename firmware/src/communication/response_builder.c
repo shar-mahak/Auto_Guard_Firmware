@@ -7,6 +7,7 @@
 #include <zephyr/logging/log.h>
 #include <string.h>
 #include "core/peripheral_info.h"
+#include <zephyr/sys/byteorder.h>
 
 #define MAX_RESPONSE_LEN 40  // Header(2) + Type(1) + Len(1) + Content(30) + CRC(2) + Stop(2) = 38, rounded to 40
 #define PACKET_HEADER_LEN 2
@@ -37,12 +38,7 @@ static uint8_t response_buffer[MAX_RESPONSE_LEN];
 
 extern peripheral_info_t peripheral_info; 
 
-/**
- * @brief Build health packet response content according to ESP implementation
- * @param content_buffer Buffer to store the health content
- * @param buffer_size Size of the content buffer
- * @return Actual size of content built, or 0 on error
- */
+// Old health resonse packet | PACKET TYPE 0x02 currently being parsed on server
 // uint8_t build_health_response_content(uint8_t *content_buffer, uint8_t buffer_size)
 // {
 //     const uint8_t required_size = 17; // MAC(6) + sensor_status(1) + data_0(1) + data_1(1) + data_2(2) + data_3(2) + data_4(2) + hwversion(1) + fwversion(1) + sensor_status_ext(1)
@@ -56,46 +52,42 @@ extern peripheral_info_t peripheral_info;
     
 //     // Add MAC ID (6 bytes)
 //     memcpy(&content_buffer[index], terminal_info.runtime.macid, 6);
+//     reverse_array(&content_buffer[index], 6);
 //     index += 6;
     
 //     // Build sensor_status byte according to protocol specification:
-//     // Bit 0: ADC_IGN_OUT > 0
-//     // Bit 1: ADC_IGN_IN > 0  
-//     // Bit 2: Service mode
-//     // Bit 3: ADC_POWER_IN > 0
-//     // Bit 4: Relay status from terminal_info
-//     // Bit 5: Siren status from terminal_info
 //     uint8_t sensor_status = 0;
-    
-//     if (terminal_info.runtime.ign_out_voltage > 0) {
-//         sensor_status |= 0x01; // Bit 0: ADC_IGN_OUT > 0
+
+//     if (terminal_info.runtime.siren_settings.siren_status) {
+//         sensor_status |= 0x01; // Bit 0: Siren status
 //     }
-    
-//     if (terminal_info.runtime.ign_in_voltage > 0) {
-//         sensor_status |= 0x02; // Bit 1: ADC_IGN_IN > 0
-//     }
-    
-//     if (terminal_info.config.mode_settings.mode == MODE_SERVICE) {
-//         sensor_status |= 0x04; // Bit 2: Service mode
+
+//     if (terminal_info.config.relay_settings.relay_status) {
+//         sensor_status |= 0x02; // Bit 1: Relay status
 //     }
     
 //     if (terminal_info.runtime.power_in_voltage > 0) {
-//         sensor_status |= 0x08; // Bit 3: ADC_POWER_IN > 0
+//         sensor_status |= 0x04; // Bit 2: Charge (External power connected or not)
 //     }
-    
-//     if (terminal_info.config.relay_settings.relay_status) {
-//         sensor_status |= 0x10; // Bit 4: Relay status
+
+//     if (terminal_info.config.mode_settings.mode == MODE_SERVICE) {
+//         sensor_status |= 0x08; // Bit 3: Service mode
 //     }
-    
-//     if (terminal_info.runtime.siron_status) {
-//         sensor_status |= 0x20; // Bit 5: Siren status
+
+//     if (terminal_info.runtime.ign_in_voltage) {
+//         sensor_status |= 0x10; // Bit 5,4: 01-> High
+//     }
+
+//     if (terminal_info.runtime.ign_out_voltage) {
+//         sensor_status |= 0x40; // Bit 7,6: 01 -> High
 //     }
     
 //     content_buffer[index++] = sensor_status;
     
-//     // data_0: charge_sense (high 4 bits) + charge_off_count (low 4 bits)
-//     uint8_t charge_sense = (terminal_info.runtime.power_in_voltage * 15) / 3300; // Scale to 0-15
-//     if (charge_sense > 15) charge_sense = 15;
+//     uint8_t charge_sense = 0x00;
+//     if (terminal_info.runtime.power_in_voltage > 1000) {
+//         charge_sense = 0x01;
+//     }
 //     uint8_t charge_off_count = terminal_info.runtime.event_notify_settings.charge_off_trigger_count;
 //     if (charge_off_count > 15) charge_off_count = 15;
 //     uint8_t data_0 = (charge_sense << 4) | (charge_off_count & 0x0F);
@@ -106,7 +98,10 @@ extern peripheral_info_t peripheral_info;
 //     content_buffer[index++] = data_1;
     
 //     // data_2: 16-bit value (placeholder - need to determine what this should be)
-//     uint16_t data_2 = 0x0000; // TODO: Define what this should contain
+//     if (terminal_info.runtime.int_batt_voltage > 0x0CE4) {
+//         terminal_info.runtime.int_batt_voltage = 0x0CE4;
+//     }
+//     uint16_t data_2 = (uint16_t)(2414 * terminal_info.runtime.int_batt_voltage / 3300); // TODO: Define what this should contain
 //     content_buffer[index++] = (data_2 >> 8) & 0xFF; // High byte
 //     content_buffer[index++] = data_2 & 0xFF;         // Low byte
     
@@ -139,10 +134,6 @@ extern peripheral_info_t peripheral_info;
 //     LOG_DBG("HEALTH: HW version decimal=%u (0x%02X), FW version decimal=%u (0x%02X)", 
 //             hwversion_decimal, hwversion, fwversion_decimal, fwversion);
     
-//     // sensor_status_ext: Extended sensor status (placeholder)
-//     // uint8_t sensor_status_ext = 0x00; // TODO: Define extended sensor status
-//     // content_buffer[index++] = sensor_status_ext;
-
 //     // protectionOff: Extended sensor status (placeholder)
 //     uint8_t protectionOff = 0x00;
 //     if(terminal_info.config.mode_settings.mode == MODE_MANUAL) {
@@ -159,125 +150,21 @@ extern peripheral_info_t peripheral_info;
 //     return index; // Return actual content size
 // }
 
-uint8_t build_health_response_content(uint8_t *content_buffer, uint8_t buffer_size)
-{
-    const uint8_t required_size = 17; // MAC(6) + sensor_status(1) + data_0(1) + data_1(1) + data_2(2) + data_3(2) + data_4(2) + hwversion(1) + fwversion(1) + sensor_status_ext(1)
-    
-    if (!content_buffer || buffer_size < required_size) {
-        LOG_ERR("RESP: Invalid buffer for health content");
-        return 0;
-    }
-    
-    uint8_t index = 0;
-    
-    // Add MAC ID (6 bytes)
-    memcpy(&content_buffer[index], terminal_info.runtime.macid, 6);
-    reverse_array(&content_buffer[index], 6);
-    index += 6;
-    
-    // Build sensor_status byte according to protocol specification:
-    uint8_t sensor_status = 0;
-
-    if (terminal_info.runtime.siren_settings.siren_status) {
-        sensor_status |= 0x01; // Bit 0: Siren status
-    }
-
-    if (terminal_info.config.relay_settings.relay_status) {
-        sensor_status |= 0x02; // Bit 1: Relay status
-    }
-    
-    if (terminal_info.runtime.power_in_voltage > 0) {
-        sensor_status |= 0x04; // Bit 2: Charge (External power connected or not)
-    }
-
-    if (terminal_info.config.mode_settings.mode == MODE_SERVICE) {
-        sensor_status |= 0x08; // Bit 3: Service mode
-    }
-
-    if (terminal_info.runtime.ign_in_voltage) {
-        sensor_status |= 0x10; // Bit 5,4: 01-> High
-    }
-
-    if (terminal_info.runtime.ign_out_voltage) {
-        sensor_status |= 0x40; // Bit 7,6: 01 -> High
-    }
-    
-    content_buffer[index++] = sensor_status;
-    
-    uint8_t charge_sense = 0x00;
-    if (terminal_info.runtime.power_in_voltage > 1000) {
-        charge_sense = 0x01;
-    }
-    uint8_t charge_off_count = terminal_info.runtime.event_notify_settings.charge_off_trigger_count;
-    if (charge_off_count > 15) charge_off_count = 15;
-    uint8_t data_0 = (charge_sense << 4) | (charge_off_count & 0x0F);
-    content_buffer[index++] = data_0;
-    
-    // data_1: RSSI value
-    uint8_t data_1 = (uint8_t)(terminal_info.runtime.rssi_val);
-    content_buffer[index++] = data_1;
-    
-    // data_2: 16-bit value (placeholder - need to determine what this should be)
-    if (terminal_info.runtime.int_batt_voltage > 0x0CE4) {
-        terminal_info.runtime.int_batt_voltage = 0x0CE4;
-    }
-    uint16_t data_2 = (uint16_t)(2414 * terminal_info.runtime.int_batt_voltage / 3300); // TODO: Define what this should contain
-    content_buffer[index++] = (data_2 >> 8) & 0xFF; // High byte
-    content_buffer[index++] = data_2 & 0xFF;         // Low byte
-    
-    // data_3: connection count (high byte) + disconnection count (low byte)
-    uint8_t ag_conn_count = 0;    // TODO: Get actual connection count
-    uint8_t ag_discon_count = 0;  // TODO: Get actual disconnection count
-    uint16_t data_3 = (ag_conn_count << 8) | ag_discon_count;
-    content_buffer[index++] = (data_3 >> 8) & 0xFF; // High byte
-    content_buffer[index++] = data_3 & 0xFF;         // Low byte
-    
-    // data_4: reset value (high byte) + reset count (low byte)
-    uint8_t reset_value_num = 0;  // TODO: Get actual reset value
-    uint8_t reset_count = 0;      // TODO: Get actual reset count
-    uint16_t data_4 = (reset_value_num << 8) | reset_count;
-    content_buffer[index++] = (data_4 >> 8) & 0xFF; // High byte
-    content_buffer[index++] = data_4 & 0xFF;         // Low byte
-    
-    // hwversion: Hardware version (decimal format, low byte only: e.g., 2.0.1 -> 201 -> 0xC9)
-    uint16_t hwversion_decimal = hardware_version_get_decimal();
-    uint8_t hwversion = (uint8_t)(hwversion_decimal & 0xFF); // Take low byte only
-    content_buffer[index++] = hwversion;
-    content_buffer[index++] = 0x00; //dummy hw ver byte
-    
-    // fwversion: Firmware version (decimal format, low byte only: e.g., 2.0.1 -> 201 -> 0xC9)
-    uint16_t fwversion_decimal = firmware_version_get_decimal();
-    uint8_t fwversion = (uint8_t)(fwversion_decimal & 0xFF); // Take low byte only
-    content_buffer[index++] = fwversion;
-    content_buffer[index++] = 0x00; //dummy fw ver byte
-    
-    LOG_DBG("HEALTH: HW version decimal=%u (0x%02X), FW version decimal=%u (0x%02X)", 
-            hwversion_decimal, hwversion, fwversion_decimal, fwversion);
-    
-    // protectionOff: Extended sensor status (placeholder)
-    uint8_t protectionOff = 0x00;
-    if(terminal_info.config.mode_settings.mode == MODE_MANUAL) {
-        protectionOff = 0x01;
-    }
-    content_buffer[index++] = protectionOff;
-
-    LOG_INF("HEALTH: MAC=%02X%02X%02X%02X%02X%02X, SENSOR=0x%02X, DATA0=0x%02X, DATA1=0x%02X, DATA2=0x%04X, DATA3=0x%04X, DATA4=0x%04X, HW=0x%02X, FW=0x%02X, protectionOff=0x%02X",
-            terminal_info.runtime.macid[0], terminal_info.runtime.macid[1],
-            terminal_info.runtime.macid[2], terminal_info.runtime.macid[3],
-            terminal_info.runtime.macid[4], terminal_info.runtime.macid[5],
-            sensor_status, data_0, data_1, data_2, data_3, data_4, hwversion, fwversion, protectionOff);
-    
-    return index; // Return actual content size
-}
-
+/**
+ * @brief Build health packet response content according to ESP implementation
+ * HEALTH RESPONSE PAYLOAD STRUCTURE
+ * 10 Bytes fixed, x bytes only when debug_data_enabled flag is set.
+ * 
+ * FW_VER(1) + HW_VER(1) + RSSI(1) + INT_BATT_V(1) + PWR_IN_V(1) +
+ * IGN_IN_V(1) + IGN_OUT_V(1) + RELAY_SIREN_FLAGS(1) + RELAY_SIREN_STATUS_FLAG(1) +
+ * SYSTEM_STATUS_FLAG(1) = 10 bytes
+ * 
+ * @param content_buffer Buffer to store the health content
+ * @param buffer_size Size of the content buffer
+ * @return Actual size of content built, or 0 on error
+ */
 uint8_t build_health_response_content1(uint8_t *content_buffer, uint8_t buffer_size)
 {
-    /**
-     * @brief HEALTH RESPONSE PAYLOAD STRUCTURE
-     * MAC(6) + WHITELISTED_MAC(6) + FW_VER(1) + HW_VER(1) + RSSI(1) + 
-     * INT_BATT_V(1) + PWR_IN_V(1) + IGN_IN_V(1) + IGN_OUT_V(1) + 
-     * BOOST_OUT_V(1) + RELAY_SIREN_FLAGS(1) + STATUS_FLAGS(1) = 18 bytes
-     */
     const uint8_t REQUIRED_SIZE = 18;
     uint8_t index = 0;
 
@@ -293,14 +180,14 @@ uint8_t build_health_response_content1(uint8_t *content_buffer, uint8_t buffer_s
     // Hardware version (1 byte)
     content_buffer[index++] = (uint8_t)hardware_version_1byte();
 
-    // Voltage readings (5 bytes) - scaled by /100
+    // AG Voltage readings (5 bytes) - scaled by /100
     content_buffer[index++] = (uint8_t)(terminal_info.runtime.int_batt_voltage / 100);
     content_buffer[index++] = (uint8_t)(terminal_info.runtime.power_in_voltage / 100);
     content_buffer[index++] = (uint8_t)(terminal_info.runtime.ign_in_voltage / 100);
     content_buffer[index++] = (uint8_t)(terminal_info.runtime.ign_out_voltage / 100);
 
     /**
-     * Relay/Siren status byte (1 byte):
+     * Relay-Siren status byte (1 byte):
      * bit0     : Relay state (1=ON, 0=OFF)
      * bit1-3   : Relay state change reason
      * bit4     : Siren state (1=ON, 0=OFF)
@@ -320,7 +207,7 @@ uint8_t build_health_response_content1(uint8_t *content_buffer, uint8_t buffer_s
      * bit4     : AG external power connected
      * bit5     : Peripheral external power connected
      * bit6     : BLE Security enabled
-     * bit7     : Reserved
+     * bit7     : AG Ignition status
      */
     content_buffer[index++] = 
         (terminal_info.config.relay_settings.relay_on_pending & 0x01) |
@@ -328,15 +215,82 @@ uint8_t build_health_response_content1(uint8_t *content_buffer, uint8_t buffer_s
         ((terminal_info.config.mode_settings.mode & 0x03) << 2) |
         (((terminal_info.runtime.power_in_voltage > 1000) & 0x01) << 4) |
         ((peripheral_info.charger_connected & 0x01) << 5) |
-        ((terminal_info.config.ble_security_settings.ble_security_enabled & 0x01) << 6);
+        ((terminal_info.config.ble_security_settings.ble_security_enabled & 0x01) << 6) |
+        ((terminal_info.runtime.ignition_status & 0x01) << 7);
+    
+    /**
+     * --- flag (1 byte):
+     * bit0     : debug_data_enabled
+     * bit1-7   : reserved
+     */
+    content_buffer[index++] = 
+        (terminal_info.config.debug_data_enabled << 0);
+
 
     if (terminal_info.config.debug_data_enabled) {
         // Extra debug data only if adding debug data is enabled
 
-        content_buffer[index++] = (uint8_t)terminal_info.runtime.rssi_val; // RSSI - Connection strength indicator (1 byte)
-        
+        /**
+         * Debug flag 1 (1 Byte)
+         * bit0     : Watchdog enabled flag
+         * bit1     : Peripheral ignition status
+         * bit2     : 
+         */
+        content_buffer[index++] = 
+            (terminal_info.runtime.device_manager_settings.enable_watchdog & 0x01) |
+            ((peripheral_info.ignition_status ? 0x01: 0x00) << 1);
+            // ((terminal_info.config.mode_settings.mode & 0x03) << 2) |
+            // (((terminal_info.runtime.power_in_voltage > 1000) & 0x01) << 4) |
+            // ((peripheral_info.charger_connected & 0x01) << 5) |
+            // ((terminal_info.config.ble_security_settings.ble_security_enabled & 0x01) << 6) |
+            // ((terminal_info.runtime.ignition_status & 0x01) << 7);
+
+        // Whitelisted MAC ID (6 bytes)
+        memcpy((content_buffer+index), terminal_info.config.identity_settings.whitelisted_mac, 6);
+        index += 6;
+
+        // RSSI - Connection strength indicator (1 byte)
+        content_buffer[index++] = (uint8_t)terminal_info.runtime.rssi_val;
+
+        // Last received speed
+        content_buffer[index++] = (uint8_t)peripheral_info.speed;
+
+        // BLE passkey (4 bytes)
+        sys_put_be32(terminal_info.config.ble_security_settings.ble_passkey, &content_buffer[index]);
+        index += 4;
+
+        // Save counter (4 bytes)
+        sys_put_be32(terminal_info.runtime.save_counter, &content_buffer[index]);
+        index += 4;
+
+        /**
+         * ADC data (1 byte)
+         * bit0-bit3    : ADC voltage threshold (volts)
+         * bit4-bit7    : ADC reading interval (secs)
+        */
+        content_buffer[index++] = 
+            ((terminal_info.runtime.adc_settings.voltage_threshold_mv / 1000) & 0x0F) |
+            (((terminal_info.runtime.adc_settings.reading_interval_ms / 1000) & 0x0F) << 4);
+
+        /**
+         * Event notify settings
+         * bit0-bit3    : Chargeoff trigger count
+         * bit4-bit7    : SIM pakcet trigger count
+         */
+        content_buffer[index++] = 
+            ((terminal_info.runtime.event_notify_settings.charge_off_trigger_count) & 0x0F) |
+            (((terminal_info.runtime.event_notify_settings.sim_packet_trigger_count) & 0x0F) << 4);
+
+        /**
+         * 
+         * bit0-bit3    : Event notify auto timeout (secs)
+         * bit4-bit7    : Reserved
+         */
+        content_buffer[index++] = 
+            ((terminal_info.runtime.event_notify_settings.auto_timeout_ms / 1000) & 0x0F);
+
     }
-    return index; // Should always be REQUIRED_SIZE (18)
+    return index; // Should always be REQUIRED_SIZE (x)
 }
 
 /**
@@ -347,7 +301,7 @@ uint8_t build_health_response_content1(uint8_t *content_buffer, uint8_t buffer_s
 static uint8_t get_response_packet_type(uint8_t packet_type)
 {
     switch (packet_type) {
-        case 0x01: return 0x02;  // GW_HEALTH_PACKET response
+        case 0x01: return 0x06;  // GW_HEALTH_PACKET response
         case 0x03: return 0x04;  // COMMAND_PACKET response
         default:   return packet_type;  // Pass through other types
     }
