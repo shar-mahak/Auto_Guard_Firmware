@@ -9,35 +9,10 @@ import ble_manager
 import packet_generator as pg
 import cmd_list
 
+# ------------------------------------------------------------------------------------------
+# --------------------------- Tests Functions start ----------------------------------------
 
-def countdown_timer(seconds):
-    """Waits for :seconds: secs and shows timer also on the screen"""
-    logger.info(f"countdown for {seconds} s")
-    while seconds > 0:
-        mins, secs = divmod(seconds, 60)
-        timer = f'{mins:02d}:{secs:02d}'
-        print(timer, end='\r')  # Overwrites the same line
-        time.sleep(1)
-        seconds -= 1
-
-
-async def test_command(ble_obj: ble_manager.BLEManager, command: str) -> ag_info.AG_CLASS:
-    """Sends command and retrieves AG state with error handling"""
-    try:
-        if command.upper() == "CHARGEON":
-            await asyncio.wait_for(ble_obj.send_command(pg.generate_healthon()), timeout=5)
-        else:
-            await asyncio.wait_for(ble_obj.send_command(pg.generate_command_packet(command)), timeout=5)
-
-        await asyncio.wait_for(ble_obj.send_command(pg.generate_command_packet("GETINFO")), timeout=5)
-        response = ble_obj.get_response()
-        if not response:
-            raise ValueError(f"Empty response received for command: {command}")
-        return pg.parse_info_response(response)
-    except asyncio.TimeoutError:
-        logger.error(f"Timeout while executing command: {command}")
-        raise
-
+# --------------------------- Tests 1 ------------------------------------------------------
 
 async def ag_default_mode_test(ble_obj: ble_manager.BLEManager) -> bool:
     """
@@ -58,6 +33,7 @@ async def ag_default_mode_test(ble_obj: ble_manager.BLEManager) -> bool:
 
     return True
 
+# --------------------------- Tests 2 ------------------------------------------------------
 
 async def mode_transition_test_legacyCommands(ble_obj: ble_manager.BLEManager) -> bool:
     '''
@@ -90,6 +66,7 @@ async def mode_transition_test_legacyCommands(ble_obj: ble_manager.BLEManager) -
     
     return True
 
+# --------------------------- Tests 3 ------------------------------------------------------
 
 async def mode_transition_test_newCommands(ble_obj: ble_manager.BLEManager) -> bool:
     """
@@ -119,6 +96,7 @@ async def mode_transition_test_newCommands(ble_obj: ble_manager.BLEManager) -> b
 
     return True
 
+# --------------------------- Tests 4 ------------------------------------------------------
 
 async def actuator_command_test_all_modes(ble_obj: ble_manager.BLEManager) -> bool:
     """Test actuator commands (RELAY, SIREN) across all modes"""
@@ -167,6 +145,7 @@ async def actuator_command_test_all_modes(ble_obj: ble_manager.BLEManager) -> bo
     
     return True
 
+# --------------------------- Tests 5 ------------------------------------------------------
 
 async def ag_auto_mode_tests(ble_obj: ble_manager.BLEManager) -> bool:
     '''
@@ -208,6 +187,63 @@ async def ag_auto_mode_tests(ble_obj: ble_manager.BLEManager) -> bool:
     logger.info("="*50)
     return True
 
+# --------------------------- Tests 6 ------------------------------------------------------
+
+async def ag_manual_mode_tests(ble_obj: ble_manager.BLEManager) -> bool:
+    '''
+    Complete MANUAL mode test suite
+
+    Function to completely test the MANUAL mode of AG.
+    Following tests will be performed.
+
+    1. Automatic theft detection tests - Expected Resutlt (Should FAIL)
+    2. Automatic theft don't detect tests - Expected Result (Should PASS)
+    2. All actuator commands must run (Already verified in TEST 4)
+    '''
+    logger.info("="*50)
+    logger.info("Starting MANUAL MODE comprehensive tests")
+    logger.info("="*50)
+    
+    test_suite = [
+        (auto_theft_detect, "Theft Detection Tests"),
+        (auto_theft_dont_detect, "Theft Don't detect Tests"),
+    ]
+    
+    for test_func, test_name in test_suite:
+        logger.info(f"--- Running: {test_name} ---")
+        try:
+            result = await test_func(ble_obj)
+            status = "PASSED" if result else "FAILED"
+            logger.info(f"{status}: {test_name}")
+            if not result:
+                return False
+        except Exception as e:
+            logger.error(f"EXCEPTION in {test_name}: {str(e)}")
+            return False
+    
+    logger.info("="*50)
+    logger.info("AUTO MODE tests completed successfully")
+    logger.info("="*50)
+    return True
+
+# --------------------------- Tests 7 ------------------------------------------------------
+
+async def ag_service_mode_tests(ble_obj: ble_manager.BLEManager) -> bool:
+    '''
+    `SERVICE` Mode complete test
+
+    1. No command other than "MODE change comand" shold execute
+    2. Theft Detection Tests: Should Fail
+    3. 
+    '''
+    return True
+
+
+# --------------------------- Tests Functions End ------------------------------------------
+# ------------------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------------------
+# --------------------------- AUTO MODE THEFT DETECTION SCENARIOS END ----------------------
 
 async def auto_theft_detect(ble_obj: ble_manager.BLEManager) -> bool:
     """AUTO mode: Theft detection positive scenarios"""
@@ -277,28 +313,7 @@ async def auto_theft_dont_detect(ble_obj: ble_manager.BLEManager) -> bool:
 
     return True
 
-# TEST 6
-async def ag_manual_mode_tests(ble_obj: ble_manager.BLEManager) -> bool:
-    '''
-    `MANUAL` Mode complete test
-
-    1. Theft Detection Tests: Should Fail
-    2. All actuator commands must run
-    '''
-    return True
-
-# TEST 7
-async def ag_service_mode_tests(ble_obj: ble_manager.BLEManager) -> bool:
-    '''
-    `SERVICE` Mode complete test
-
-    1. No command other than "MODE change comand" shold execute
-    2. Theft Detection Tests: Should Fail
-    3. 
-    '''
-    return True
-
-
+# AUTO mode Theft detect and don't detect test
 async def auto_3_Chargeoff_test(ble_obj: ble_manager.BLEManager, cmdModeChange: str|None = None) -> bool:
     """3 CHARGEOFF within 20s - should trigger theft in AUTO, not in MANUAL/SERVICE"""
     logger.info(f"3 CHARGEOFF test (mode change: {cmdModeChange})")
@@ -341,7 +356,7 @@ async def auto_3_Chargeoff_test(ble_obj: ble_manager.BLEManager, cmdModeChange: 
     
     return True
 
-
+# AUTO mode theft detect and theft don't detect test
 async def auto_x_Chargeoff_bleDisconnect_test(
     ble_obj: ble_manager.BLEManager, 
     twoChargeOff: bool = False, 
@@ -434,6 +449,40 @@ async def auto_twoChargeoff_oneChargeon(ble_obj: ble_manager.BLEManager) -> bool
     logger.info("Theft correctly NOT detected (CHARGEON resets counter)")
     return True
 
+# --------------------------- AUTO MODE THEFT DETECTION SCENARIOS END ----------------------
+# ------------------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------------------
+# --------------------------- HELPER FUNCTIONS START ---------------------------------------
+
+def countdown_timer(seconds):
+    """Waits for :seconds: secs and shows timer also on the screen"""
+    logger.info(f"countdown for {seconds} s")
+    while seconds > 0:
+        mins, secs = divmod(seconds, 60)
+        timer = f'{mins:02d}:{secs:02d}'
+        print(timer, end='\r')  # Overwrites the same line
+        time.sleep(1)
+        seconds -= 1
+
+
+async def test_command(ble_obj: ble_manager.BLEManager, command: str) -> ag_info.AG_CLASS:
+    """Sends command and retrieves AG state with error handling"""
+    try:
+        if command.upper() == "CHARGEON":
+            await asyncio.wait_for(ble_obj.send_command(pg.generate_healthon()), timeout=5)
+        else:
+            await asyncio.wait_for(ble_obj.send_command(pg.generate_command_packet(command)), timeout=5)
+
+        await asyncio.wait_for(ble_obj.send_command(pg.generate_command_packet("GETINFO")), timeout=5)
+        response = ble_obj.get_response()
+        if not response:
+            raise ValueError(f"Empty response received for command: {command}")
+        return pg.parse_info_response(response)
+    except asyncio.TimeoutError:
+        logger.error(f"Timeout while executing command: {command}")
+        raise
+
 
 async def set_ag_states(
     ble_obj: ble_manager.BLEManager, 
@@ -486,3 +535,6 @@ async def set_ag_states(
     
     logger.info(f"AG state set: mode:{mode} relay:{relay} siren:{siren}")
     return True
+
+# --------------------------- HELPER FUNCTIONS END -----------------------------------------
+# ------------------------------------------------------------------------------------------

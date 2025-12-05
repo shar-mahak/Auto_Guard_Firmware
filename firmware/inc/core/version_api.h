@@ -18,11 +18,19 @@ extern "C" {
 uint16_t firmware_version_get_decimal(void);
 
 /**
- * @brief 
+ * @brief Get firmware version as Hex value of 1 byte
  * 
- * @return uint8_t 
+ * Bits:
+ *   7     6     5     4     3     2     1    0
+ * [ma1] [ma0] [mi2] [mi1] [mi0] [pa2] [pa1] [pa0]
+ *   |------|    |-----------|     |-----------|
+ *     major         minor              patch
+ * 
+ * Range: 0.0.0 to 3.7.7
+ * 
+ * @return firmware version (1 byte)
  */
-uint8_t firmware_version_1byte(void);
+uint8_t firmware_version_get_hex(void);
 
 /**
  * @brief Get hardware version as decimal number (e.g., 2.0.1 → 201)
@@ -32,10 +40,18 @@ uint8_t firmware_version_1byte(void);
 uint16_t hardware_version_get_decimal(void);
 
 /**
- * @brief 
+ * @brief Get hardware version as Hex value of 1 byte
  * 
+ * Bits:
+ *   7     6     5     4     3     2     1    0
+ * [ma1] [ma0] [mi2] [mi1] [mi0] [pa2] [pa1] [pa0]
+ *   |------|    |-----------|     |-----------|
+ *    major          minor              patch
+ * 
+ * Range: 0.0.0 to 3.7.7
+ * @return hardware version (1 byte)
  */
- uint8_t hardware_version_1byte(void);
+ uint8_t hardware_version_get_hex(void);
 
 /**
  * @brief Print version information to log

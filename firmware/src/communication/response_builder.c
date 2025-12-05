@@ -175,12 +175,12 @@ uint8_t build_health_response_content1(uint8_t *content_buffer, uint8_t buffer_s
     }
 
     // Firmware version (1 byte)
-    content_buffer[index++] = (uint8_t)firmware_version_1byte();
+    content_buffer[index++] = (uint8_t)firmware_version_get_hex();
 
     // Hardware version (1 byte)
-    content_buffer[index++] = (uint8_t)hardware_version_1byte();
+    content_buffer[index++] = (uint8_t)hardware_version_get_hex();
 
-    // AG Voltage readings (5 bytes) - scaled by /100
+    // AG Voltage readings (4 bytes) - scaled by /100
     content_buffer[index++] = (uint8_t)(terminal_info.runtime.int_batt_voltage / 100);
     content_buffer[index++] = (uint8_t)(terminal_info.runtime.power_in_voltage / 100);
     content_buffer[index++] = (uint8_t)(terminal_info.runtime.ign_in_voltage / 100);

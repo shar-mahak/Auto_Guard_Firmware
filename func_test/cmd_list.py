@@ -23,120 +23,148 @@ class DeviceCommands:
         "CHARGEON": {
             "responses": ["CHARGE_ON!!", "CHARGE_ON!!", "CNA:MAIN_ON", "UNDEFINED"],
             "type": "control",
-            "description": "Enable charging detection"
+            "description": "Enable charging detection",
+            "valueAsParameter": False,
         },
         "CHARGEOFF": {
             "responses": ["CHARGE_OFF!", "CHARGE_OFF!", "CNA:MAIN_ON", "UNDEFINED"],
             "type": "control",
-            "description": "Disable charging detection"
+            "description": "Disable charging detection",
+            "valueAsParameter": False,
         },
         "RELAYON": {
             "responses": ["IGN OFF OK", "IGN OFF OK", "CNA:MAIN_ON", "CNA:RELAYON"],
             "type": "control",
-            "description": "Turn relay ON"
+            "description": "Turn relay ON",
+            "valueAsParameter": False,
         },
         "RELAYOFF": {
             "responses": ["IGN OFF OK", "IGN OFF OK", "CNA:MAIN_ON", "CNA:BATTOFF"],
             "type": "control",
-            "description": "Turn relay OFF"
+            "description": "Turn relay OFF",
+            "valueAsParameter": False,
         },
         "SRNON": {
             "responses": ["SRN ON OK", "SRN ON OK", "CNA:MAIN_ON", "CNA:MAIN_ON"],
             "type": "control",
-            "description": "Turn siren ON"
+            "description": "Turn siren ON",
+            "valueAsParameter": False,
         },
         "SRNOFF": {
             "responses": ["SRN OFF OK", "SRN OFF OK", "CNA:MAIN_ON", "CNA:MAIN_ON"],
             "type": "control",
-            "description": "Turn siren OFF"
+            "description": "Turn siren OFF",
+            "valueAsParameter": False,
         },
         
         # Legacy Mode Change Commands
         "MAINTENANCEON": {
             "responses": ["BLE CONFIG OK", "BLE CONFIG OK", "BLE CONFIG OK", "BLE CONFIG OK"],
             "type": "mode_change_legacy",
-            "description": "Enter maintenance mode (legacy)"
+            "description": "Enter maintenance mode (legacy)",
+            "valueAsParameter": False,
         },
         "MAINTENANCEOFF": {
             "responses": ["MODE_MANUAL SET", "MODE_MANUAL SET", "MODE_MANUAL SET", "MODE_MANUAL SET"],
             "type": "mode_change_legacy",
-            "description": "Exit maintenance mode (legacy)"
+            "description": "Exit maintenance mode (legacy)",
+            "valueAsParameter": False,
         },
         "PROTECTON": {
             "responses": ["MODE_AUTOMATIC SET", "MODE_AUTOMATIC SET", "MODE_AUTOMATIC SET", "MODE_AUTOMATIC SET"],
             "type": "mode_change_legacy",
-            "description": "Enable protection (legacy)"
+            "description": "Enable protection (legacy)",
+            "valueAsParameter": False,
         },
         "PROTECTOFF": {
             "responses": ["MODE_MANUAL SET", "MODE_MANUAL SET", "MODE_MANUAL SET", "MODE_MANUAL SET"],
             "type": "mode_change_legacy",
-            "description": "Disable protection (legacy)"
+            "description": "Disable protection (legacy)",
+            "valueAsParameter": False,
         },
         
         # New Mode Change Commands
         "SETMODEMANUAL": {
             "responses": ["MODE_MANUAL SET", "MODE_MANUAL SET", "MODE_MANUAL SET", "MODE_MANUAL SET"],
             "type": "mode_change_new",
-            "description": "Set device to MANUAL mode"
+            "description": "Set device to MANUAL mode",
+            "valueAsParameter": False,
         },
         "SETMODEAUTOMATIC": {
             "responses": ["MODE_AUTOMATIC SET", "MODE_AUTOMATIC SET", "MODE_AUTOMATIC SET", "MODE_AUTOMATIC SET"],
             "type": "mode_change_new",
-            "description": "Set device to AUTOMATIC mode"
+            "description": "Set device to AUTOMATIC mode",
+            "valueAsParameter": False,
         },
         "SETMODESERVICE": {
             "responses": ["BLE CONFIG OK", "BLE CONFIG OK", "BLE CONFIG OK", "BLE CONFIG OK"],
             "type": "mode_change_new",
-            "description": "Set device to SERVICE mode"
+            "description": "Set device to SERVICE mode",
+            "valueAsParameter": False,
         },
         
         # MAC Address Commands
         "SETMAC": {
             "responses": ["MAC OK", "MAC OK", "MAC OK", "MAC OK"],
             "type": "mac",
-            "description": "Set device MAC address"
+            "description": "Set device MAC address",
+            "valueAsParameter": False,
         },
         "GETMAC": {
             "responses": ["MAC OK", "MAC OK", "MAC OK", "MAC OK"],
             "type": "mac",
-            "description": "Get device MAC address"
+            "description": "Get device MAC address",
+            "valueAsParameter": False,
         },
         
         # BLE Security Commands
         "SETBLEPASSKEY": {
             "responses": ["BLE CONFIG OK", "BLE CONFIG OK", "BLE CONFIG OK", "BLE CONFIG OK"],
             "type": "ble_security",
-            "description": "Set BLE passkey"
+            "description": "Set BLE passkey",
+            "valueAsParameter": False,
         },
         "SETBLESEC": {
             "responses": ["BLE CONFIG OK", "BLE CONFIG OK", "BLE CONFIG OK", "BLE CONFIG OK"],
             "type": "ble_security",
-            "description": "Configure BLE security"
+            "description": "Configure BLE security",
+            "valueAsParameter": False,
         },
         
         # Auto Relay Configuration
         "SETRELAY3X": {
             "responses": ["AUTO RELAY OK", "AUTO RELAY OK", "AUTO RELAY OK", "AUTO RELAY OK"],
             "type": "auto_relay",
-            "description": "Configure 3x CHARGEOFF relay trigger"
+            "description": "Configure 3x CHARGEOFF relay trigger",
+            "valueAsParameter": True,
         },
         "SETRELAYBLE": {
             "responses": ["AUTO RELAY OK", "AUTO RELAY OK", "AUTO RELAY OK", "AUTO RELAY OK"],
             "type": "auto_relay",
-            "description": "Configure BLE disconnect relay trigger"
+            "description": "Configure BLE disconnect relay trigger",
+            "valueAsParameter": True,
         },
         "SETRELAYSIM": {
             "responses": ["AUTO RELAY OK", "AUTO RELAY OK", "AUTO RELAY OK", "AUTO RELAY OK"],
             "type": "auto_relay",
-            "description": "Configure SIM removal relay trigger"
+            "description": "Configure SIM removal relay trigger",
+            "valueAsParameter": True,
         },
         
         # Info Commands
         "GETINFO": {
             "responses": ["CONFIG OK", "CONFIG OK", "CONFIG OK", "CONFIG OK"],
             "type": "info",
-            "description": "Get device information"
+            "description": "Get device information",
+            "valueAsParameter": False,
         },
+
+        "DEBUGDATA": {
+            "responses": ["CONFIG OK", "CONFIG OK", "CONFIG OK", "CONFIG OK"],
+            "type": "info",
+            "description": "Adds extra data to chargeon response packet for debug",
+            "valueAsParameter": True,
+        }
     }
     
     @classmethod
@@ -195,6 +223,12 @@ class DeviceCommands:
     def validate_command(cls, command: str) -> bool:
         """Check if command exists"""
         return command.upper() in cls.COMMAND_MAP
+    
+    @classmethod
+    def takes_value_as_parameter(cls, command: str) -> bool:
+        """Check if command takes any value as parameter"""
+        result = DeviceCommands.COMMAND_MAP[command]["valueAsParameter"]
+        return result
 
 
 # ============================================================================
@@ -225,6 +259,9 @@ def example_simple_usage():
     print(f"\nIs 'RELAYON' valid? {DeviceCommands.validate_command('RELAYON')}")
     print(f"Is 'INVALID' valid? {DeviceCommands.validate_command('INVALID')}")
 
+    # Example 5: Check if the command accespts any value as parameter
+    result = DeviceCommands.takes_value_as_parameter("DEBUGDATA")
+    print("result:", result)
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.DEBUG)

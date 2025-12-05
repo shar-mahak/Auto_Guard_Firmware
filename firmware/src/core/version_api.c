@@ -126,15 +126,14 @@ uint16_t firmware_version_get_decimal(void)
     return decimal;
 }
 
-uint8_t firmware_version_1byte(void)
+uint8_t firmware_version_get_hex(void)
 {
     uint8_t major, minor, patch;
     get_firmware_version_components(&major, &minor, &patch);
-    uint8_t retvalue = 0;
-    retvalue |= (major & 0x0F);
-    retvalue = retvalue << 4;
-    retvalue |= (minor & 0x0F);
+    LOG_DBG("Firmware Version: %d.%d.%d", major, minor, patch);
 
+    uint8_t retvalue = (major << 6) | (minor << 3) | (patch << 0);
+    LOG_DBG("Firmware version generated: %d.%d.%d", ((retvalue>>6) & 0x03), ((retvalue>>3) & 0x07), ((retvalue>>0) & 0x07));
     return retvalue;
 }
 
@@ -150,14 +149,15 @@ uint16_t hardware_version_get_decimal(void)
     return decimal;
 }
 
-uint8_t hardware_version_1byte(void)
+uint8_t hardware_version_get_hex(void)
 {
     uint8_t major, minor, patch;
     get_hardware_version_components(&major, &minor, &patch);
-    uint8_t retvalue = 0;
-    retvalue |= (major & 0x0F);
-    retvalue = retvalue << 4;
-    retvalue |= (minor & 0x0F);
+    LOG_DBG("Hardware Version: %d.%d.%d", major, minor, patch);
+
+    uint8_t retvalue = (major << 6) | (minor << 3) | (patch << 0);
+    LOG_DBG("Hardware version generated: %d.%d.%d", ((retvalue>>6) & 0x03), ((retvalue>>3) & 0x07), ((retvalue>>0) & 0x07));
+    return retvalue;
 
     return retvalue;
 }

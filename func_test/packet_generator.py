@@ -34,6 +34,7 @@ class PacketConfig:
     
     # Offsets
     PACKET_LENGTH_OFFSET: ClassVar[int] = 3
+    PACKET_INFO_OFFSET: ClassVar[int] = 4
     OVERHEAD_BYTES_LENGTH: ClassVar[int] = 6  # START(2) + TYPE(1) + LEN(1) + STOP(2)
     
     # Device info
@@ -297,8 +298,25 @@ def generate_command_packet(cmd_str: str) -> bytes:
 def _generate_command_payload(cmd_str: str) -> bytes:
     """Generate command packet payload"""
     imei_bytes = bytes.fromhex(config.DEVICE_IMEI)
-    cmd_bytes = cmd_str.encode('ascii')
     
+    value_start_index = cmd_str.find(',')
+    if value_start_index != -1:
+        value = cmd_str[value_start_index+1:]
+        cmd = cmd_str[:value_start_index]
+
+        if not cmd_list.DeviceCommands.takes_value_as_parameter(cmd):
+            raise ValueError(
+                f"command does not accepts any value"
+                f"command got: {cmd_str}"
+                )
+        
+        try:
+            value = int(value)
+        except Exception as e:
+            raise ValueError(f"command {cmd_str} provided with invalid value")
+
+    cmd_bytes = cmd_str.encode('ascii')
+    logger.debug(f"cmd_bytes: {cmd_bytes.hex()}")
     # Pack: IMEI(8) + COMMAND(N)
     payload = struct.pack(
         f'>8s{len(cmd_bytes)}s',
@@ -660,6 +678,231 @@ class ResponseParser:
 def parse_info_response(response: bytes) -> ag_info.AG_CLASS:
     """Parse GETINFO response (convenience wrapper)"""
     return ResponseParser.parse(response)
+
+
+class HealthResponse1Parser:
+    PACKET_LENGTH: int          # 1 byte
+    fw_ver: str                 # 1 byte
+    hw_ver: str                 # 1 byte
+    ag_int_batt_voltage: int    # 1 byte
+    ag_power_in_voltage: int    # 1 byte
+    ag_ign_in_voltage: int      # 1 byte
+    ag_ing_out_voltage: int     # 1 byte
+
+    # Relay-Siren status flag  (1 byte)
+    relay_siren_status_flag: int
+    relay_state: bool               # bit0
+    relay_state_change_reason: int  # bit1-bit3
+    siren_state: bool               # bit4
+    siren_state_change_reason: int  # bit5-bit7
+
+    # System status flag    (1 byte)
+    system_status_flag: int
+    relay_on_pending: bool          # bit0
+    ag_ble_status: bool             # bit1
+    operating_mode: int             # bit2-bit3
+    ag_ext_power_connected: bool    # bit4
+    peri_ext_power_connected: bool  # bit5
+    ble_security_enabled: bool      # bit6
+    ag_ign_status: bool             # bit7
+
+    # --- flag      (1 byte)
+    _flag: int
+    debug_data_enabled: bool
+
+    ################################################################
+    # if debug_data_enabled
+    #################################################################
+    # Debug flag 1  (1 byte)
+    debug_flag_1: int
+    watchdog_enabled_flag: bool     # bit0
+    peri_ign_status: bool           # bit1
+
+    # whitelisted mac id    (6 bytes)
+    whitelisted_mac: str
+
+    # Rssi  (1 byte)
+    rssi: int
+
+    # Last received speed   (1 byte)
+    last_speed: int
+
+    # ble_passkey   (4 bytes)
+    ble_passkey: str
+
+    # Save counter  (4 bytes)
+    save_counter: int
+
+    # ADC data      (1 byte)
+    # bit0-3    : ADC voltage threshold (volts)
+    # bit4-7    : ADC reading interval  (secs)
+    adc_data: int
+    adc_voltage_threshold: int
+    adc_reading_interval: int
+
+    # Event notify settings (1 byte)
+    # bit0-3    : Chargeoff trigger count
+    # bit4-7    : SIM packet trigger count
+    event_notify_settings: int
+    chargeoff_trigger_count: int
+    sim_packet_trigger_count: int
+
+    # debug_flag_2  (1 byte)
+    # bit0-bit3 : Event notify auto timeout (secs)
+    # bit4-bit7 : Reserved
+    debug_flag_2: int
+    event_notify_auto_timeout: int
+
+
+    header_struct_packet_format = '>Hbb'
+    footer_struct_packet_format = '>HH'
+    debug_disable_packet_format = 'bbbbbbbbb'
+    debug_enabled_packet_format = 'b6sbb4sIbbb'
+    # packet length: 0x0A
+    healthon_response_format_string_basic = header_struct_packet_format + debug_disable_packet_format + footer_struct_packet_format[1:]
+    # packet length: 0x1E
+    healthon_response_format_string_debug = header_struct_packet_format + debug_disable_packet_format + debug_enabled_packet_format + footer_struct_packet_format[1:]
+
+
+    @classmethod
+    def parse(cls, packet: bytes):
+        cls.PACKET_LENGTH = packet[PacketConfig.PACKET_LENGTH_OFFSET]
+
+        if cls.PACKET_LENGTH == 0x0B:
+            format_str = cls.healthon_response_format_string_basic
+            debug_enabled = False
+        elif cls.PACKET_LENGTH == 0x1F:
+            format_str = cls.healthon_response_format_string_debug
+            debug_enabled = True
+        else:
+            raise ValueError(f"Invalid healthon response packet length")
+
+        expected_len = struct.calcsize(format_str)
+        if len(packet) < expected_len:
+            raise ValueError(f"Packet too short for format string. Expected {expected_len} bytes, got {len(packet)}.")
+
+        try:
+            unpacked_data = struct.unpack(format_str, packet)
+            logger.debug(f"Unpackeed data: {unpacked_data}")
+        except Exception as e:
+            logger.debug(f"ERROR: {e}")
+            raise ValueError("Error unpacking data")
+
+        cls._assign_fields(unpacked_data, debug_enabled)
+
+
+    @classmethod
+    def _assign_fields(cls, data: tuple, debug_enabled_flag: bool):
+        cls.PACKET_LENGTH = data[2]
+        cls.fw_ver = f"{str(data[3] >> 4)}.{str(data[4] & 0x0F)}"
+        cls.hw_ver = f"{str(data[4] >> 4)}.{str(data[5] & 0x0F)}"
+        cls.ag_int_batt_voltage = data[5]
+        cls.ag_power_in_voltage = data[6]
+        cls.ag_ign_in_voltage = data[7]
+        cls.ag_ing_out_voltage = data[8]
+
+        cls.relay_siren_status_flag = data[9] # Flag1
+        cls._parse_relay_siren_status_flag(cls.relay_siren_status_flag)
+
+        cls.system_status_flag = data[10] # Flag2
+        cls._parse_system_status_flag(cls.system_status_flag)
+
+        cls._flag = data[11] # Flag3
+        cls._parse_flag(cls._flag)
+
+        if debug_enabled_flag:
+            cls.debug_flag_1 = data[12] # Flag4
+            cls._parse_debug_flag_1(cls.debug_flag_1)
+
+            cls.whitelisted_mac = cls._extract_mac_from_bytes(data[13])
+            cls.rssi = data[14]
+            cls.last_speed = data[15]
+            cls.ble_passkey = cls._extract_passkey(data[16])
+            cls.save_counter = data[17]
+
+            cls.adc_data = data[18] # Flag5
+            cls._parse_adc_data(cls.adc_data)
+
+            cls.event_notify_settings = data[19] # Flag6
+            cls._parse_event_notify_settings(cls.event_notify_settings)
+
+            cls.debug_flag_2 = data[20] # Flag7
+            cls._parse_debug_flag_2(cls.debug_flag_2)
+
+        logger.info(f"fwv:{cls.fw_ver} hwv:{cls.hw_ver} agIntBatt:{cls.ag_int_batt_voltage} agPowVol:{cls.ag_power_in_voltage} agIgnInvol:{cls.ag_ign_in_voltage} agIgnOutVol:{cls.ag_ing_out_voltage}")
+        logger.info(f"relay:{cls.relay_state} relayresaon: {cls.relay_state_change_reason} siren:{cls.siren_state} sirenreason: {cls.siren_state_change_reason}")
+        logger.info(f"mode: {cls.operating_mode} bleStatus: {cls.ag_ble_status} bleSecurity: {cls.ble_security_enabled}")
+        logger.info(f"debug data enabled: {cls.debug_data_enabled}")
+        # logger.info(f"rssi: {0} speed: {cls.last_speed} blePasskey: {cls.ble_passkey} saveCount: {cls.save_counter}")
+
+    @classmethod
+    def _parse_debug_flag_2(cls, flag: int):
+        cls.event_notify_auto_timeout = (flag & 0x0F)
+
+    @classmethod
+    def _parse_event_notify_settings(cls, flag: int):
+        cls.chargeoff_trigger_count = ((flag & 0x0F))
+        cls.sim_packet_trigger_count = ((flag >> 4) & 0x0F)
+
+    @classmethod
+    def _parse_adc_data(cls, flag:int):
+        cls.adc_voltage_threshold = ((flag & 0x0F))
+        cls.adc_reading_interval = ((flag >> 4) & 0x0F)
+    
+    @classmethod
+    def _parse_debug_flag_1(cls, flag: int):
+        cls.watchdog_enabled_flag = ((flag & 0x01) == True)
+        cls.peri_ign_status = ((flag >> 1) & 0x01) == True
+
+    @classmethod
+    def _parse_flag(cls, flag: int):
+        cls.debug_data_enabled = ((flag & 0x01) == True)
+
+    @classmethod
+    def _parse_system_status_flag(cls, flag: int):
+        cls.relay_on_pending = ((flag & 0x01)==True)
+        cls.ag_ble_status = (((flag >> 1) & 0x01)==True)
+        cls.operating_mode = ((flag >> 2) & 0x03)
+        cls.ag_ext_power_connected = ((flag >> 4) & 0x01) == True
+        cls.peri_ext_power_connected = ((flag >> 5) & 0x01) == True
+        cls.ble_security_enabled = ((flag >> 6) & 0x01) == True
+        cls.ag_ign_status = ((flag >> 7) & 0x01) == True
+
+    @classmethod
+    def _parse_relay_siren_status_flag(cls, flag: int):
+        cls.relay_state = ((flag & 0x01) == True)
+        cls.relay_state_change_reason = (flag >> 1) & 0x0E
+        cls.siren_state = (((flag >> 4) & 0x01) == True)
+        cls.siren_state_change_reason = (flag >> 5) & 0x0E
+
+    @classmethod
+    def _extract_mac_from_bytes(cls, mac) -> str:
+        mac_int = int.from_bytes(mac, byteorder='big')
+
+        mac_components = list()
+        for i in range(5, -1, -1):
+            shift_amount = i*8
+            mac_components.append((mac_int >> shift_amount) & 0xFF)
+
+        mac_strings = [f"{b:02x}" for b in mac_components]
+        result = ":".join(mac_strings)
+        return result
+
+    @classmethod
+    def _extract_passkey(cls, passkey) -> str:
+        # 4 bytes
+        # ble passkey Parsing is not correct as of now
+
+        passkey_int = int.from_bytes(passkey, byteorder='big')
+
+        passkey_components = []
+        for i in range(3, -1, -1):
+            shift_amount = i*8
+            passkey_components.append((passkey_int >> shift_amount) & 0xFF)
+        
+        passkey_strings = [f"{b:02x}" for b in passkey_components]
+        result = "".join(passkey_strings)
+        return result
 
 
 if __name__ == "__main__":

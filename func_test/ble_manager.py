@@ -153,6 +153,8 @@ class BLEManager:
 
 if __name__ == "__main__":
 
+    logging.basicConfig(level=logging.INFO)
+
     CHARGEON: str = "7878010C0863492050167456020082EB0D0A"
     CHARGEOFF: str = "7878010C08634920501674560000B1580D0A"
 
@@ -164,14 +166,17 @@ if __name__ == "__main__":
 
         await ble_obj.connect()
 
-        await ble_obj.send_command(packet_generator.generate_command_packet("CHARGEON"))
-        await ble_obj.send_command(packet_generator.generate_command_packet("GETINFO"))
-        await ble_obj.send_command(packet_generator.generate_command_packet("PROTECTOFF"))
-        await ble_obj.send_command(packet_generator.generate_command_packet("GETINFO"))
-        await ble_obj.send_command(packet_generator.generate_command_packet("RELAYON"))
-        await ble_obj.send_command(packet_generator.generate_command_packet("GETINFO"))
+        await ble_obj.send_command(packet_generator.generate_healthon())
+        await ble_obj.send_command(packet_generator.generate_command_packet("DEBUGDATA,0"))
         await ble_obj.send_command(packet_generator.generate_command_packet("RELAYOFF"))
-        await ble_obj.send_command(packet_generator.generate_command_packet("GETINFO"))
+        await ble_obj.send_command(packet_generator.generate_healthon())
+        packet_generator.HealthResponse1Parser.parse(ble_obj.get_response())
+        await ble_obj.send_command(packet_generator.generate_command_packet("RELAYON"))
+        await ble_obj.send_command(packet_generator.generate_healthon())
+        packet_generator.HealthResponse1Parser.parse(ble_obj.get_response())
+        # await ble_obj.send_command(packet_generator.generate_command_packet("DEBUGDATA,1"))
+        # await ble_obj.send_command(packet_generator.generate_healthon())
+        # packet_generator.HealthResponse1Parser.parse(ble_obj.get_response())
 
         await ble_obj.disconnect()
 
