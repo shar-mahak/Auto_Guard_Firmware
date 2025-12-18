@@ -85,6 +85,15 @@ uint8_t *handle_auto_relay_sim_remove(int value, uint8_t *rsp_len);
  */
 uint8_t *handle_add_debug_data(int value, uint8_t *rsp_len);
 
+/**
+ * @brief Handler for enabling and disaling the SMP GATT service
+ * 
+ * @param value 
+ * @param[out] rsp_len 
+ * @return uint8_t* Response content bytes
+ */
+uint8_t *handle_gatt_smp_en_dis(int value, uint8_t *rsp_len);
+
 // --- Initialization ---
 
 /**

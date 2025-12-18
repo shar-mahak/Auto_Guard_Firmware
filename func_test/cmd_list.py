@@ -164,6 +164,13 @@ class DeviceCommands:
             "type": "info",
             "description": "Adds extra data to chargeon response packet for debug",
             "valueAsParameter": True,
+        },
+
+        "SMP": {
+            "responses": ["CONFIG OK", "CONFIG OK", "CONFIG OK", "CONFIG OK"],
+            "type": "system",
+            "description": "Enable or disable the SMP GATT service",
+            "valueAsParameter": True,
         }
     }
     

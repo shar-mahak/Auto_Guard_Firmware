@@ -36,13 +36,14 @@ static const command_entry_t command_table[] = {
     { "GETINFO",       handle_get_info },
     { "RESET",         handle_reset },
     { "DEBUGDATA",      handle_add_debug_data },
+    { "SMP",            handle_gatt_smp_en_dis },
     { NULL,            NULL }
 };
 
 const command_entry_t *get_command_entry(const char *cmd_str)
 {
     if (!cmd_str) return NULL;
-    for (int i = 0; i < COMMAND_TABLE_SIZE; i++) {
+    for (int i = 0; command_table[i].name != NULL; i++) {
         if (strcmp(cmd_str, command_table[i].name) == 0) {
             return &command_table[i];
         }

@@ -93,6 +93,7 @@ typedef struct {
     // BLE Module Settings
     struct {
         bool enable_advertising;
+        bool enable_dfu;                       /* True if device ready for DFU False otherwise */
         uint16_t advertising_interval_ms;
         uint16_t connection_timeout_ms;
         const char *device_name;           /**< BLE device name */
@@ -196,6 +197,7 @@ typedef struct {
 #define DEVICE_CONFIG_RUNTIME_DEFAULT { \
     .ble_settings = { \
         .enable_advertising = true, \
+        .enable_dfu = false, \
         .advertising_interval_ms = 100, \
         .connection_timeout_ms = TIMEOUT_30_SEC, \
         .device_name = DEVICE_NAME \

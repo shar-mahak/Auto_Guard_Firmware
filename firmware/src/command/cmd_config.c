@@ -1,4 +1,5 @@
 #include <zephyr/logging/log.h>
+#include <zephyr/mgmt/mcumgr/transport/smp_bt.h> // for smp_bt_register(), smp_bt_unregister()
 
 #include "command/cmd_config.h"
 #include "core/terminal_info.h"
@@ -122,6 +123,35 @@ uint8_t *handle_add_debug_data(int value, uint8_t *rsp_len)
     terminal_info.config.debug_data_enabled = (value != 0);
     return save_config_and_respond(CONTENT_ID_CONFIG_OK, CONTENT_ID_CONFIG_ERROR,
                                   "En/dis debug bytes", rsp_len);
+}
+
+uint8_t *handle_gatt_smp_en_dis(int value, uint8_t *rsp_len)
+{
+    const bool enable = (value == 1);
+    int ret;
+
+    if ((value != 0) && (value != 1)) {
+        LOG_ERR("Invalid value %d", value);
+        return save_config_and_respond(CONTENT_ID_CONFIG_ERROR,
+                                       CONTENT_ID_CONFIG_ERROR,
+                                       "Invalid SMP enable/disable",
+                                       rsp_len);
+    }
+
+    ret = enable ? smp_bt_register() : smp_bt_unregister();
+
+    if (ret == 0) {
+        terminal_info.runtime.ble_settings.enable_dfu = enable ? true : false;
+        LOG_DBG("SMP service %s successfully", enable ? "registered" : "unregistered");
+    } else {
+        LOG_DBG("SMP service %s failed (err %d)",
+                enable ? "register" : "unregister", ret);
+    }
+
+    return save_config_and_respond((ret == 0) ? CONTENT_ID_CONFIG_OK : CONTENT_ID_CONFIG_ERROR,
+                                   CONTENT_ID_CONFIG_ERROR,
+                                   enable ? "Enable GATT SMP" : "Disable GATT SMP",
+                                   rsp_len);
 }
 
 int cmd_config_init(void)

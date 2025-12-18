@@ -11,6 +11,8 @@
 #include <string.h>
 #include <stdio.h>
 
+#include <zephyr/mgmt/mcumgr/transport/smp_bt.h>
+
 LOG_MODULE_REGISTER(ble_manager, LOG_LEVEL_INF);
 
 // Static variables - now using global terminal_info configuration
@@ -397,6 +399,9 @@ int ble_manager_init(void)
         return err;
     }
     #endif
+
+    int ret = smp_bt_unregister();
+    LOG_DBG("SMP Gatt service unregistered ret:%d", ret);
 
     ble_initialized = true;
     LOG_INF("BLE: OK");
