@@ -238,6 +238,76 @@ async def ag_service_mode_tests(ble_obj: ble_manager.BLEManager) -> bool:
     '''
     return True
 
+# --------------------------- Tests 8 ------------------------------------------------------
+#DONE BY MAHAK
+
+async def ag_stress_test(ble_obj: ble_manager.BLEManager) -> bool:
+    '''
+    Stress Test: Send 50+ commands at high frequency. Ensure no BLE crash, no reset, no state corruption
+    '''
+    logger.info("=" * 50)
+    logger.info("Starting AG STRESS TEST")
+    logger.info("=" * 50)
+
+    commands = ["SETMODEAUTOMATIC", "SETMODEMANUAL", "SETMODESERVICE", "RELAYON",
+               "RELAYOFF", "SRNON", "SRNOFF",
+               ]
+    
+    total_command = 60
+    delay = 0.05  # 50 ms
+
+    try:
+        logger.info("Setting state before stress test")
+        await set_ag_states(ble_obj, mode="AUTO", relay="OFF", siren="OFF")
+
+        for i in range(total_command):
+            cmd = commands[i % len(commands)]
+            logger.debug(f"Stress [{i+1}/{total_command}] -> {cmd}")
+
+            ag_state = await test_command(ble_obj, cmd)
+
+            # Every 10 commands, verify AG is still responsive
+            if i % 10 == 0:
+                alive_state = await test_command(ble_obj, "GETINFO")
+                if not alive_state:
+                    logger.error("AG not responding during stress test")
+                    return False
+
+            await asyncio.sleep(delay)
+
+        logger.info("Validating AG state after stress test")
+        final_state = await test_command(ble_obj, "GETINFO")
+
+        # Validate final state 
+        valid_modes = { 
+            ag_info.AG_MODE.AUTO,
+            ag_info.AG_MODE.MANUAL, 
+            ag_info.AG_MODE.SERVICE,
+        }
+
+        if final_state.mode not in valid_modes:
+            logger.error(f"Invalid mode after stress test: {final_state.mode}")
+            return False
+        
+        if final_state.relay not in (ag_info.AG_STATE.ON, ag_info.AG_STATE.OFF):
+            logger.error("Invalid relay state after stress test")
+            return False
+
+        if final_state.siren not in (ag_info.AG_STATE.ON, ag_info.AG_STATE.OFF):
+            logger.error("Invalid siren state after stress test")
+            return False
+
+    except asyncio.TimeoutError:
+        logger.error("Stress test failed due to timeout", exc_info=True)
+        return False
+    except Exception as e:
+        logger.error(f"Stress test failed: {e}", exc_info=True)
+        return False
+
+    logger.info("=" * 50)
+    logger.info("AG STRESS TEST PASSED")
+    logger.info("=" * 50)
+    return True
 
 # --------------------------- Tests Functions End ------------------------------------------
 # ------------------------------------------------------------------------------------------

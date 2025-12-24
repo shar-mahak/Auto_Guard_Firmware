@@ -27,6 +27,7 @@ async def run_all_tests(ble_obj: ble_manager.BLEManager) -> dict:
         ("AG Auto Mode", all_tests.ag_auto_mode_tests),
         ("AG Manual Mode", all_tests.ag_manual_mode_tests),
         ("AG Service Mode", all_tests.ag_service_mode_tests),
+        ("AG Stress Test", all_tests.ag_stress_test),
     ]
     
     results = {}

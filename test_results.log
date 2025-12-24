@@ -1,0 +1,324 @@
+2025-12-24 11:44:00,279 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:44:00,315 - ble_manager - INFO - Notification enabled
+2025-12-24 11:44:00,974 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:44:00,974 - all_tests - INFO - ag_default_mode_test
+2025-12-24 11:44:01,120 - all_tests - INFO - AG Default state verified
+2025-12-24 11:44:01,122 - __main__ - INFO - AG Default Mode: PASSED (0.14s)
+2025-12-24 11:44:01,122 - all_tests - INFO - mode_transition_test_legacyCommands
+2025-12-24 11:44:01,392 - all_tests - INFO - AUTO -> SERVICE passed
+2025-12-24 11:44:01,631 - all_tests - INFO - SERVICE -> MANUAL passed
+2025-12-24 11:44:01,932 - all_tests - INFO - MANUAL -> SERVICE passed
+2025-12-24 11:44:02,171 - all_tests - INFO - SERVICE -> AUTO passed
+2025-12-24 11:44:02,411 - all_tests - INFO - AUTO -> MANUAL passed
+2025-12-24 11:44:02,651 - all_tests - INFO - MANUAL -> AUTO passed
+2025-12-24 11:44:02,652 - __main__ - INFO - Mode Transition Legacy: PASSED (1.53s)
+2025-12-24 11:44:02,652 - all_tests - INFO - mode_transition_test_newCommands
+2025-12-24 11:44:02,981 - all_tests - INFO - AUTO -> SERVICE passed
+2025-12-24 11:44:03,222 - all_tests - INFO - SERVICE -> MANUAL passed
+2025-12-24 11:44:03,522 - all_tests - INFO - MANUAL -> SERVICE passed
+2025-12-24 11:44:03,761 - all_tests - INFO - SERVICE -> AUTO passed
+2025-12-24 11:44:04,002 - all_tests - INFO - AUTO -> MANUAL passed
+2025-12-24 11:44:04,242 - all_tests - INFO - MANUAL -> AUTO passed
+2025-12-24 11:44:04,243 - __main__ - INFO - Mode Transition New: PASSED (1.59s)
+2025-12-24 11:44:04,244 - all_tests - INFO - actuator_command_test_all_modes
+2025-12-24 11:44:04,244 - all_tests - INFO - Testing mode: MANUAL
+2025-12-24 11:44:05,713 - all_tests - INFO - RELAYON passed
+2025-12-24 11:44:05,927 - all_tests - INFO - SRNON passed
+2025-12-24 11:44:06,161 - all_tests - INFO - RELAYOFF passed
+2025-12-24 11:44:06,342 - all_tests - INFO - SRNOFF passed
+2025-12-24 11:44:06,342 - all_tests - INFO - Testing mode: AUTO
+2025-12-24 11:44:07,842 - all_tests - INFO - RELAYON passed
+2025-12-24 11:44:08,023 - all_tests - INFO - SRNON passed
+2025-12-24 11:44:08,261 - all_tests - INFO - RELAYOFF passed
+2025-12-24 11:44:08,441 - all_tests - INFO - SRNOFF passed
+2025-12-24 11:44:08,441 - all_tests - INFO - Testing mode: SERVICE
+2025-12-24 11:44:08,921 - all_tests - INFO - RELAYON passed
+2025-12-24 11:44:09,101 - all_tests - INFO - SRNON passed
+2025-12-24 11:44:09,291 - all_tests - INFO - RELAYOFF passed
+2025-12-24 11:44:09,461 - all_tests - INFO - SRNOFF passed
+2025-12-24 11:44:09,462 - __main__ - INFO - Actuator Commands: PASSED (5.22s)
+2025-12-24 11:44:09,462 - all_tests - INFO - ==================================================
+2025-12-24 11:44:09,462 - all_tests - INFO - Starting AUTO MODE comprehensive tests
+2025-12-24 11:44:09,463 - all_tests - INFO - ==================================================
+2025-12-24 11:44:09,463 - all_tests - INFO - --- Running: Theft Detection Tests ---
+2025-12-24 11:44:09,463 - all_tests - INFO - AUTO mode: Theft detection tests
+2025-12-24 11:44:09,464 - all_tests - INFO - 3 CHARGEOFF test (mode change: None)
+2025-12-24 11:44:10,124 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:44:10,331 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:44:15,527 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:44:20,711 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:44:26,986 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:44:28,993 - all_tests - INFO - 3 CHARGEOFF Test Passed
+2025-12-24 11:44:28,993 - all_tests - INFO - 1 CHARGEOFF + mode:None + BLE Disconnect
+2025-12-24 11:44:29,657 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:44:30,917 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:44:31,086 - ble_manager - INFO - Disconnected
+2025-12-24 11:44:31,088 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:44:33,533 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:44:33,582 - ble_manager - INFO - Notification enabled
+2025-12-24 11:44:33,762 - all_tests - INFO - 1 CHARGEOFF + BLE Disconnect Passed
+2025-12-24 11:44:33,763 - all_tests - INFO - 2 CHARGEOFF + mode:None + BLE Disconnect
+2025-12-24 11:44:34,425 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:44:35,867 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:44:36,050 - ble_manager - INFO - Disconnected
+2025-12-24 11:44:36,051 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:44:38,746 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:44:38,801 - ble_manager - INFO - Notification enabled
+2025-12-24 11:44:38,982 - all_tests - INFO - 2 CHARGEOFF + BLE Disconnect Passed
+2025-12-24 11:44:38,982 - all_tests - INFO - PASSED: Theft Detection Tests
+2025-12-24 11:44:38,983 - all_tests - INFO - --- Running: Theft Don't detect Tests ---
+2025-12-24 11:44:38,983 - all_tests - INFO - 2 CHARGEOFF + 1 CHARGEON (theft don't detect test)
+2025-12-24 11:44:39,163 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:44:44,355 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:44:49,542 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:44:54,735 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:44:56,740 - all_tests - INFO - Theft correctly NOT detected (CHARGEON resets counter)
+2025-12-24 11:44:56,741 - all_tests - INFO - 2 CHARGEOFF + 1 CHARGEON within 20s Passed
+2025-12-24 11:44:56,744 - all_tests - INFO - 3 CHARGEOFF test (mode change: MANUAL)
+2025-12-24 11:44:57,404 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:44:57,585 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:45:02,831 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:45:08,745 - all_tests - INFO - AG state set: mode:MANUAL relay:OFF siren:OFF
+2025-12-24 11:45:08,747 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:45:13,991 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:45:15,994 - all_tests - INFO - 2 CHARGEOFF + MODE MANUAL + 3rd CHARGEOFF Passed
+2025-12-24 11:45:15,995 - all_tests - INFO - 3 CHARGEOFF test (mode change: SERVICE)
+2025-12-24 11:45:16,756 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:45:16,939 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:45:22,188 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:45:28,095 - all_tests - INFO - AG state set: mode:SERVICE relay:OFF siren:OFF
+2025-12-24 11:45:28,098 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:45:33,345 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:45:35,347 - all_tests - INFO - 2 CHARGEOFF + MODE SERVICE + 3rd CHARGEOFF Passed
+2025-12-24 11:45:35,348 - all_tests - INFO - 1 CHARGEOFF + mode:None + BLE Disconnect
+2025-12-24 11:45:36,102 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:45:37,367 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:45:37,540 - ble_manager - INFO - Disconnected
+2025-12-24 11:45:37,542 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:45:39,924 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:45:40,032 - ble_manager - INFO - Notification enabled
+2025-12-24 11:45:40,212 - all_tests - INFO - 1 CHARGEOFF + BLE Disconnect Passed
+2025-12-24 11:45:40,212 - all_tests - INFO - 2 CHARGEOFF + mode:None + BLE Disconnect
+2025-12-24 11:45:40,872 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:45:42,318 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:45:42,485 - ble_manager - INFO - Disconnected
+2025-12-24 11:45:42,486 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:45:44,864 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:45:44,982 - ble_manager - INFO - Notification enabled
+2025-12-24 11:45:45,162 - all_tests - INFO - 2 CHARGEOFF + BLE Disconnect Passed
+2025-12-24 11:45:45,162 - all_tests - INFO - 1 CHARGEOFF + mode:MANUAL + BLE Disconnect
+2025-12-24 11:45:45,851 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:45:47,803 - all_tests - INFO - AG state set: mode:MANUAL relay:OFF siren:OFF
+2025-12-24 11:45:47,805 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:45:47,983 - ble_manager - INFO - Disconnected
+2025-12-24 11:45:47,985 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:45:50,452 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:45:50,562 - ble_manager - INFO - Notification enabled
+2025-12-24 11:45:50,742 - all_tests - INFO - 1 CHARGEOFF + MODE MANUAL + BLE Disconnect Passed
+2025-12-24 11:45:50,744 - all_tests - INFO - 2 CHARGEOFF + mode:MANUAL + BLE Disconnect
+2025-12-24 11:45:51,404 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:45:53,566 - all_tests - INFO - AG state set: mode:MANUAL relay:OFF siren:OFF
+2025-12-24 11:45:53,566 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:45:53,748 - ble_manager - INFO - Disconnected
+2025-12-24 11:45:53,749 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:45:56,178 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:45:56,294 - ble_manager - INFO - Notification enabled
+2025-12-24 11:45:56,473 - all_tests - INFO - 2 CHARGEOFF + MODE MANUAL + BLE Disconnect Passed
+2025-12-24 11:45:56,473 - all_tests - INFO - 1 CHARGEOFF + mode:SERVICE + BLE Disconnect
+2025-12-24 11:45:57,192 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:45:59,174 - all_tests - INFO - AG state set: mode:SERVICE relay:OFF siren:OFF
+2025-12-24 11:45:59,175 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:45:59,353 - ble_manager - INFO - Disconnected
+2025-12-24 11:45:59,354 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:46:01,792 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:46:01,932 - ble_manager - INFO - Notification enabled
+2025-12-24 11:46:02,105 - all_tests - INFO - 1 CHARGEOFF + MODE SERVICE + BLE Disconnect Passed
+2025-12-24 11:46:02,105 - all_tests - INFO - 2 CHARGEOFF + mode:SERVICE + BLE Disconnect
+2025-12-24 11:46:02,772 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:46:04,900 - all_tests - INFO - AG state set: mode:SERVICE relay:OFF siren:OFF
+2025-12-24 11:46:04,907 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:46:05,072 - ble_manager - INFO - Disconnected
+2025-12-24 11:46:05,077 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:46:07,769 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:46:07,901 - ble_manager - INFO - Notification enabled
+2025-12-24 11:46:08,081 - all_tests - INFO - 2 CHARGEOFF + MODE SERVICE + BLE Disconnect Passed
+2025-12-24 11:46:08,085 - all_tests - INFO - PASSED: Theft Don't detect Tests
+2025-12-24 11:46:08,086 - all_tests - INFO - ==================================================
+2025-12-24 11:46:08,086 - all_tests - INFO - AUTO MODE tests completed successfully
+2025-12-24 11:46:08,088 - all_tests - INFO - ==================================================
+2025-12-24 11:46:08,092 - __main__ - INFO - AG Auto Mode: PASSED (118.62s)
+2025-12-24 11:46:08,106 - all_tests - INFO - ==================================================
+2025-12-24 11:46:08,106 - all_tests - INFO - Starting MANUAL MODE comprehensive tests
+2025-12-24 11:46:08,106 - all_tests - INFO - ==================================================
+2025-12-24 11:46:08,106 - all_tests - INFO - --- Running: Theft Detection Tests ---
+2025-12-24 11:46:08,106 - all_tests - INFO - AUTO mode: Theft detection tests
+2025-12-24 11:46:08,106 - all_tests - INFO - 3 CHARGEOFF test (mode change: None)
+2025-12-24 11:46:08,775 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:46:08,954 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:46:14,202 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:46:19,454 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:46:25,783 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:46:27,786 - all_tests - INFO - 3 CHARGEOFF Test Passed
+2025-12-24 11:46:27,787 - all_tests - INFO - 1 CHARGEOFF + mode:None + BLE Disconnect
+2025-12-24 11:46:28,451 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:46:29,718 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:46:29,891 - ble_manager - INFO - Disconnected
+2025-12-24 11:46:29,892 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:46:32,480 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:46:32,592 - ble_manager - INFO - Notification enabled
+2025-12-24 11:46:32,773 - all_tests - INFO - 1 CHARGEOFF + BLE Disconnect Passed
+2025-12-24 11:46:32,774 - all_tests - INFO - 2 CHARGEOFF + mode:None + BLE Disconnect
+2025-12-24 11:46:33,433 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:46:34,872 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:46:35,060 - ble_manager - INFO - Disconnected
+2025-12-24 11:46:35,062 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:46:37,600 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:46:37,722 - ble_manager - INFO - Notification enabled
+2025-12-24 11:46:37,904 - all_tests - INFO - 2 CHARGEOFF + BLE Disconnect Passed
+2025-12-24 11:46:37,905 - all_tests - INFO - PASSED: Theft Detection Tests
+2025-12-24 11:46:37,905 - all_tests - INFO - --- Running: Theft Don't detect Tests ---
+2025-12-24 11:46:37,905 - all_tests - INFO - 2 CHARGEOFF + 1 CHARGEON (theft don't detect test)
+2025-12-24 11:46:38,082 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:46:43,332 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:46:48,582 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:46:53,837 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:46:55,843 - all_tests - INFO - Theft correctly NOT detected (CHARGEON resets counter)
+2025-12-24 11:46:55,844 - all_tests - INFO - 2 CHARGEOFF + 1 CHARGEON within 20s Passed
+2025-12-24 11:46:55,846 - all_tests - INFO - 3 CHARGEOFF test (mode change: MANUAL)
+2025-12-24 11:46:56,569 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:46:56,743 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:47:01,992 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:47:07,902 - all_tests - INFO - AG state set: mode:MANUAL relay:OFF siren:OFF
+2025-12-24 11:47:07,904 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:47:13,155 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:47:15,158 - all_tests - INFO - 2 CHARGEOFF + MODE MANUAL + 3rd CHARGEOFF Passed
+2025-12-24 11:47:15,161 - all_tests - INFO - 3 CHARGEOFF test (mode change: SERVICE)
+2025-12-24 11:47:15,854 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:47:16,061 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:47:21,317 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:47:27,221 - all_tests - INFO - AG state set: mode:SERVICE relay:OFF siren:OFF
+2025-12-24 11:47:27,222 - all_tests - INFO - countdown for 5 s
+2025-12-24 11:47:32,472 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:47:34,474 - all_tests - INFO - 2 CHARGEOFF + MODE SERVICE + 3rd CHARGEOFF Passed
+2025-12-24 11:47:34,477 - all_tests - INFO - 1 CHARGEOFF + mode:None + BLE Disconnect
+2025-12-24 11:47:35,149 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:47:36,436 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:47:36,612 - ble_manager - INFO - Disconnected
+2025-12-24 11:47:36,613 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:47:39,050 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:47:39,162 - ble_manager - INFO - Notification enabled
+2025-12-24 11:47:39,343 - all_tests - INFO - 1 CHARGEOFF + BLE Disconnect Passed
+2025-12-24 11:47:39,344 - all_tests - INFO - 2 CHARGEOFF + mode:None + BLE Disconnect
+2025-12-24 11:47:40,037 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:47:41,506 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:47:41,702 - ble_manager - INFO - Disconnected
+2025-12-24 11:47:41,705 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:47:44,087 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:47:44,201 - ble_manager - INFO - Notification enabled
+2025-12-24 11:47:44,382 - all_tests - INFO - 2 CHARGEOFF + BLE Disconnect Passed
+2025-12-24 11:47:44,384 - all_tests - INFO - 1 CHARGEOFF + mode:MANUAL + BLE Disconnect
+2025-12-24 11:47:45,105 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:47:47,028 - all_tests - INFO - AG state set: mode:MANUAL relay:OFF siren:OFF
+2025-12-24 11:47:47,029 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:47:47,196 - ble_manager - INFO - Disconnected
+2025-12-24 11:47:47,198 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:47:49,690 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:47:49,812 - ble_manager - INFO - Notification enabled
+2025-12-24 11:47:49,992 - all_tests - INFO - 1 CHARGEOFF + MODE MANUAL + BLE Disconnect Passed
+2025-12-24 11:47:49,993 - all_tests - INFO - 2 CHARGEOFF + mode:MANUAL + BLE Disconnect
+2025-12-24 11:47:50,660 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:47:52,785 - all_tests - INFO - AG state set: mode:MANUAL relay:OFF siren:OFF
+2025-12-24 11:47:52,799 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:47:52,992 - ble_manager - INFO - Disconnected
+2025-12-24 11:47:52,993 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:47:55,528 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:47:55,631 - ble_manager - INFO - Notification enabled
+2025-12-24 11:47:55,813 - all_tests - INFO - 2 CHARGEOFF + MODE MANUAL + BLE Disconnect Passed
+2025-12-24 11:47:55,813 - all_tests - INFO - 1 CHARGEOFF + mode:SERVICE + BLE Disconnect
+2025-12-24 11:47:56,477 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:47:58,422 - all_tests - INFO - AG state set: mode:SERVICE relay:OFF siren:OFF
+2025-12-24 11:47:58,423 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:47:58,606 - ble_manager - INFO - Disconnected
+2025-12-24 11:47:58,608 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:48:01,074 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:48:01,182 - ble_manager - INFO - Notification enabled
+2025-12-24 11:48:01,362 - all_tests - INFO - 1 CHARGEOFF + MODE SERVICE + BLE Disconnect Passed
+2025-12-24 11:48:01,363 - all_tests - INFO - 2 CHARGEOFF + mode:SERVICE + BLE Disconnect
+2025-12-24 11:48:02,026 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:48:04,159 - all_tests - INFO - AG state set: mode:SERVICE relay:OFF siren:OFF
+2025-12-24 11:48:04,160 - all_tests - INFO - Disconnecting from AG
+2025-12-24 11:48:04,334 - ble_manager - INFO - Disconnected
+2025-12-24 11:48:04,338 - all_tests - INFO - countdown for 2 s
+2025-12-24 11:48:06,901 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:48:07,031 - ble_manager - INFO - Notification enabled
+2025-12-24 11:48:07,212 - all_tests - INFO - 2 CHARGEOFF + MODE SERVICE + BLE Disconnect Passed
+2025-12-24 11:48:07,214 - all_tests - INFO - PASSED: Theft Don't detect Tests
+2025-12-24 11:48:07,215 - all_tests - INFO - ==================================================
+2025-12-24 11:48:07,216 - all_tests - INFO - AUTO MODE tests completed successfully
+2025-12-24 11:48:07,216 - all_tests - INFO - ==================================================
+2025-12-24 11:48:07,217 - __main__ - INFO - AG Manual Mode: PASSED (119.11s)
+2025-12-24 11:48:07,217 - __main__ - INFO - AG Service Mode: PASSED (0.00s)
+2025-12-24 11:48:07,218 - all_tests - INFO - ==================================================
+2025-12-24 11:48:07,220 - all_tests - INFO - Starting AG STRESS TEST
+2025-12-24 11:48:07,225 - all_tests - INFO - ==================================================
+2025-12-24 11:48:07,225 - all_tests - INFO - Setting state before stress test
+2025-12-24 11:48:07,961 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:48:25,806 - all_tests - INFO - Validating AG state after stress test
+2025-12-24 11:48:25,992 - all_tests - INFO - ==================================================
+2025-12-24 11:48:25,993 - all_tests - INFO - AG STRESS TEST PASSED
+2025-12-24 11:48:25,994 - all_tests - INFO - ==================================================
+2025-12-24 11:48:25,994 - __main__ - INFO - AG Stress Test: PASSED (18.78s)
+2025-12-24 11:48:26,180 - ble_manager - INFO - Disconnected
+2025-12-24 11:48:26,192 - __main__ - INFO - ==================================================
+2025-12-24 11:48:26,195 - __main__ - INFO - Test Summary: 8/8 passed
+2025-12-24 11:48:26,199 - __main__ - INFO - ==================================================
+2025-12-24 11:52:23,336 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 11:52:23,967 - ble_manager - INFO - Notification enabled
+2025-12-24 11:52:24,910 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:52:24,911 - all_tests - INFO - ==================================================
+2025-12-24 11:52:24,911 - all_tests - INFO - Starting AG STRESS TEST
+2025-12-24 11:52:24,911 - all_tests - INFO - ==================================================
+2025-12-24 11:52:24,912 - all_tests - INFO - Setting state before stress test
+2025-12-24 11:52:25,484 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 11:52:43,299 - all_tests - INFO - Validating AG state after stress test
+2025-12-24 11:52:43,481 - all_tests - INFO - ==================================================
+2025-12-24 11:52:43,481 - all_tests - INFO - AG STRESS TEST PASSED
+2025-12-24 11:52:43,482 - all_tests - INFO - ==================================================
+2025-12-24 11:52:43,482 - __main__ - INFO - AG Stress Test: PASSED (18.56s)
+2025-12-24 11:52:43,661 - ble_manager - INFO - Disconnected
+2025-12-24 11:52:43,676 - __main__ - INFO - ==================================================
+2025-12-24 11:52:43,683 - __main__ - INFO - Test Summary: 1/1 passed
+2025-12-24 11:52:43,688 - __main__ - INFO - ==================================================
+2025-12-24 12:44:29,145 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 12:44:29,992 - ble_manager - INFO - Notification enabled
+2025-12-24 12:44:30,650 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 12:44:30,651 - all_tests - INFO - ==================================================
+2025-12-24 12:44:30,651 - all_tests - INFO - Starting AG STRESS TEST
+2025-12-24 12:44:30,652 - all_tests - INFO - ==================================================
+2025-12-24 12:44:30,652 - all_tests - INFO - Setting state before stress test
+2025-12-24 12:44:31,191 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 12:44:53,747 - all_tests - INFO - Validating AG state after stress test
+2025-12-24 12:44:54,007 - all_tests - INFO - ==================================================
+2025-12-24 12:44:54,009 - all_tests - INFO - AG STRESS TEST PASSED
+2025-12-24 12:44:54,010 - all_tests - INFO - ==================================================
+2025-12-24 12:44:54,011 - __main__ - INFO - AG Stress Test: PASSED (23.36s)
+2025-12-24 12:44:54,219 - ble_manager - INFO - Disconnected
+2025-12-24 12:44:54,229 - __main__ - INFO - ==================================================
+2025-12-24 12:44:54,230 - __main__ - INFO - Test Summary: 1/1 passed
+2025-12-24 12:44:54,232 - __main__ - INFO - ==================================================
+2025-12-24 12:46:46,561 - ble_manager - INFO - Connected to F9:E4:71:5D:B6:9C
+2025-12-24 12:46:47,540 - ble_manager - INFO - Notification enabled
+2025-12-24 12:46:48,216 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 12:46:48,216 - all_tests - INFO - ==================================================
+2025-12-24 12:46:48,217 - all_tests - INFO - Starting AG STRESS TEST
+2025-12-24 12:46:48,217 - all_tests - INFO - ==================================================
+2025-12-24 12:46:48,218 - all_tests - INFO - Setting state before stress test
+2025-12-24 12:46:48,755 - all_tests - INFO - AG state set: mode:AUTO relay:OFF siren:OFF
+2025-12-24 12:47:11,045 - all_tests - INFO - Validating AG state after stress test
+2025-12-24 12:47:11,299 - all_tests - INFO - ==================================================
+2025-12-24 12:47:11,300 - all_tests - INFO - ==================================================
+2025-12-24 12:47:11,300 - __main__ - INFO - AG Stress Test: PASSED (23.08s)
+2025-12-24 12:47:11,513 - ble_manager - INFO - Disconnected
+2025-12-24 12:47:11,521 - __main__ - INFO - ==================================================
+2025-12-24 12:47:11,522 - __main__ - INFO - Test Summary: 1/1 passed
+2025-12-24 12:47:11,525 - __main__ - INFO - ==================================================
